@@ -7,6 +7,7 @@
 import {
   createFileStore,
   createSwarm,
+  estimateTokens,
   SwarmError,
   templates,
   type Complete,
@@ -224,6 +225,28 @@ export function createSwarms(options: SwarmsOptions) {
     })
   act("cancel")
   act("resume")
+
+  /** One question and one reply, with no tools and no conversation. windows/mcp.ts uses it for Claude Code. */
+  router.post("/ask", async ({ body }) => {
+    const input = await body<{ prompt?: string; model?: string; maxTokens?: number }>()
+    const prompt = typeof input.prompt === "string" ? input.prompt.trim() : ""
+    if (!prompt) invalid("Write what to ask.")
+    const model = await pick(input.model)
+    const room = (shape(model.id) ?? model.shape).contextTokens
+    const maxTokens = Math.min(Math.max(50, Number(input.maxTokens) || 1000), 4000, Math.floor(room / 3))
+    if (estimateTokens(prompt) + maxTokens > room)
+      invalid(`That is too long for ${model.name}, which has room for ${room} tokens with its reply.`)
+    const reply = await call({
+      model: model.id,
+      messages: [{ role: "user", content: prompt }],
+      maxTokens,
+      agent: "swarm",
+      kind: "ask",
+    }).catch((cause: Error) => {
+      throw new HttpError(502, cause.message, "model_failed")
+    })
+    return { text: reply.text, model: model.id, cut: (reply.completionTokens ?? 0) >= maxTokens }
+  })
 
   router.delete("/swarms", async ({ body }) => {
     const { id } = await body<{ id?: string }>()

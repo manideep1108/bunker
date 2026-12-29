@@ -31,6 +31,18 @@ It also puts Bunker's icon in the system tray, by the clock. The dot is green wh
 
 Bunker holds memory on the card while a model is loaded. Turn it off before a game.
 
+## Use it from Claude Code
+
+`mcp.ts` gives Claude Code four tools, so it can hand work to the models here: `bunker_digest` reads many files and reports on them, `bunker_research` searches the web and writes a report, `bunker_ask` sends one question, and `bunker_result` collects a run that took longer than 50 seconds. It needs Node 24 on Windows.
+
+```powershell
+claude mcp add --scope user bunker -- node D:\Bunker\bunker\windows\mcp.ts
+```
+
+Claude decides when to use them, or you can ask: "use Bunker for this". When Bunker is off, the tools say so and Claude does the work itself. They read files and change none, and leave out files that usually hold keys. File contents stay on this computer; the finished text goes to Claude. Every digest and research run is kept under Swarms as "From Claude", with the text it read, until you delete it.
+
+A small model misses things. On a 100,000-character document it found 52 to 54 of 54 entries, and it can get the meaning of a sentence wrong. Do not hand it anything that needs judgement.
+
 ## Your files
 
 Bunker cannot see your Windows drives. It sees only the folders you share, under `~/Windows/` in its folder chooser: `D:\Papers` becomes `~/Windows/Papers`. An agent can change files in a folder you share once you open that folder in a conversation, so share copies of anything you cannot lose.

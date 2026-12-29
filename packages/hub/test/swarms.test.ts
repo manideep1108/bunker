@@ -134,6 +134,16 @@ describe("swarms in a hub", () => {
     expect((await call("POST", "/swarms/cancel", { id: "nope" })).status).toBe(404)
   })
 
+  test("one question gets one reply, and one that cannot fit is refused before it is sent", async () => {
+    const { call, sent } = await start(() => reply("Four."))
+    const asked = await call<{ text: string; cut: boolean }>("POST", "/ask", { prompt: "Two and two?", maxTokens: 60 })
+    expect(asked).toEqual({ status: 200, body: { text: "Four.", model: "fake/small", cut: false } as never })
+    expect(sent[0].body).toMatchObject({ max_tokens: 60, messages: [{ role: "user", content: "Two and two?" }] })
+    expect((await call("POST", "/ask", { prompt: " " })).status).toBe(400)
+    expect((await call("POST", "/ask", { prompt: "word ".repeat(20_000) })).status).toBe(400)
+    expect(sent.length).toBe(1)
+  })
+
   test("an estimate uses the chosen model's parallel slots", async () => {
     const { call } = await start(() => reply(ballot))
     const estimate = await call<{ agents: number; waves: number; slots: number }>("POST", "/swarms/estimate", {
