@@ -123,6 +123,7 @@ describe("model tools in a hub", () => {
     const hub = await createHub({
       home: dir,
       fake: true,
+      card: false,
       sampleEveryMs: 60_000,
       huggingFace: { endpoint: site.endpoint },
     })

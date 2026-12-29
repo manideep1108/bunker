@@ -50,9 +50,10 @@ export type KnowledgeOptions = {
 /**
  * A reranking model scores each passage between 0 (unrelated) and 1 (answers the question). Passages under this
  * are left out, so an agent is not handed unrelated text just because nothing better was found. Measured with
- * Qwen3-Reranker: right passages scored 0.09 to 0.99, unrelated ones under 0.001.
+ * Qwen3-Reranker: on a Mac right passages scored 0.09 to 0.99 and unrelated ones under 0.001; through llama.cpp,
+ * nine questions in other words than the text scored 0.003 to 0.07, and every wrong passage 0.0005 or less.
  */
-const RERANK_FLOOR = 0.02
+const RERANK_FLOOR = 0.002
 
 /** How each family of embedding model wants a question and a document worded. */
 function wording(repo: string) {
@@ -94,11 +95,13 @@ async function post(fetcher: typeof fetch, endpoint: Endpoint, route: string, bo
 
 /** PDFs, Word files and the like, through the converter that comes with the MLX engine, else the Mac's own. */
 function converter(home: Home): Converter {
-  const markitdown = path.join(home.tools, "omlx", "bin", "markitdown")
+  // `documents` is what bin/bunker-setup makes where there is no MLX engine.
+  const places = ["omlx", "documents"].map((name) => path.join(home.tools, name, "bin", "markitdown"))
   return async (file) => {
-    const command = existsSync(markitdown)
+    const markitdown = places.find((place) => existsSync(place))
+    const command = markitdown
       ? [...environmentCommand(markitdown), file]
-      : /\.(docx?|rtf|odt)$/i.test(file)
+      : /\.(docx?|rtf|odt)$/i.test(file) && existsSync("/usr/bin/textutil")
         ? ["/usr/bin/textutil", "-convert", "txt", "-stdout", file]
         : undefined
     if (!command) throw new Error("No converter for this kind of file is installed.")

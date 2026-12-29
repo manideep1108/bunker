@@ -46,7 +46,7 @@ function FilePicture(props: { file: string; alt: string }) {
   return (
     <Show
       when={!failed()}
-      fallback={<div class="bk-chat-picture-gone">This picture is no longer kept on this Mac.</div>}
+      fallback={<div class="bk-chat-picture-gone">This picture is no longer kept on this computer.</div>}
     >
       <Show when={url()} fallback={<div class="bk-chat-picture-wait" aria-hidden="true" />}>
         {(source) => (
@@ -123,7 +123,7 @@ function Report(props: { file: string }) {
     ),
   )
   return (
-    <Show when={!failed()} fallback={<p class="bk-embed-note">The report is no longer kept on this Mac.</p>}>
+    <Show when={!failed()} fallback={<p class="bk-embed-note">The report is no longer kept on this computer.</p>}>
       <Show when={text()}>
         {(report) => (
           <section class="bk-report" aria-label="Research report">

@@ -443,7 +443,7 @@ export function Composer(props: {
               title={
                 voice.listening() === "recording"
                   ? "Stop and write what I said"
-                  : "Dictate. Your voice is turned into text on this Mac."
+                  : "Dictate. Your voice is turned into text on this computer."
               }
               disabled={voice.listening() === "transcribing"}
               onClick={() => void dictate()}
@@ -511,7 +511,7 @@ export function Composer(props: {
         }
         fallback={
           <p class="bk-composer-note" role={queued() ? "status" : undefined}>
-            {queued() ?? "Runs on this Mac. Small models make mistakes; check what matters."}
+            {queued() ?? "Runs on this computer. Small models make mistakes; check what matters."}
           </p>
         }
       >

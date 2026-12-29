@@ -397,7 +397,12 @@ export function createPersonal(options: {
 
   options.router.post("/personal", async ({ body }) => {
     const input = await body<{ name?: unknown; folder?: unknown; base?: unknown }>()
-    if (!ready()) return invalid("The training tools are not installed. Run bin/bunker setup engine.")
+    if (!ready())
+      return invalid(
+        process.platform === "darwin"
+          ? "The training tools are not installed. Run bin/bunker setup engine."
+          : "Teaching a model your voice needs the MLX engine, which is only for Macs.",
+      )
     if (running.done) throw new HttpError(409, "A voice is already being made.", "busy")
     const name = typeof input.name === "string" ? input.name.trim() : ""
     if (!slug(name)) return invalid("Give it a name of a few letters, such as 'my letters'.")

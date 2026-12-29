@@ -14,7 +14,7 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB
 const fits: Record<string, string> = {
   fits: "fits in memory",
   tight: "tight on memory",
-  ssd: "runs from disk, slowly",
+  ssd: "larger than memory, slower",
   overnight: "too large; very slow",
 }
 
@@ -24,7 +24,7 @@ export function modelTools(ask: Ask): HubTool[] {
   return [
     {
       name: "models_installed",
-      description: "List the models installed on this Mac with their ids and sizes.",
+      description: "List the models installed on this computer with their ids and sizes.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async run() {
         const models = (await ask<LocalModel[]>("GET", "/models")).filter((model) => model.engine !== "fake")
@@ -41,7 +41,7 @@ export function modelTools(ask: Ask): HubTool[] {
     {
       name: "models_find",
       description:
-        "Search Hugging Face for models that can run on this Mac. Give a name or family, such as 'qwen 9b' or 'gemma'. Returns repository names to pass to models_sizes.",
+        "Search Hugging Face for models that can run on this computer. Give a name or family, such as 'qwen 9b' or 'gemma'. Returns repository names to pass to models_sizes.",
       parameters: {
         type: "object",
         properties: { query: { type: "string", description: "Model name or family to look for" } },
@@ -59,7 +59,7 @@ export function modelTools(ask: Ask): HubTool[] {
           words.every((word) => `${entry.repo} ${entry.title}`.toLowerCase().includes(word)),
         )
         if (found.length === 0 && picks.length === 0)
-          return `Nothing on Hugging Face matched "${query}" in a format this Mac can run (MLX or GGUF). Try fewer or different words.`
+          return `Nothing on Hugging Face matched "${query}" in a format this computer can run (MLX or GGUF). Try fewer or different words.`
         // Known converters first, then by downloads, which is how the route already ordered them.
         const ranked = [...found.filter((item) => item.known), ...found.filter((item) => !item.known)].slice(0, 8)
         return [
@@ -86,7 +86,7 @@ export function modelTools(ask: Ask): HubTool[] {
     {
       name: "models_sizes",
       description:
-        "Show the sizes (quantizations) one Hugging Face repository offers, each with its download size and whether it fits this Mac's memory.",
+        "Show the sizes (quantizations) one Hugging Face repository offers, each with its download size and whether it fits this computer's memory.",
       parameters: {
         type: "object",
         properties: { repo: { type: "string", description: "Repository as owner/name" } },
@@ -98,7 +98,7 @@ export function modelTools(ask: Ask): HubTool[] {
         if (!repoPattern.test(repo))
           throw new Error("Give the repository as owner/name, for example mlx-community/Qwen3.5-9B-MLX-4bit.")
         const info = await ask<RemoteRepo>("GET", `/library/repo?id=${encodeURIComponent(repo)}`)
-        if (info.variants.length === 0) return `${info.id} has no files this Mac can run.`
+        if (info.variants.length === 0) return `${info.id} has no files this computer can run.`
         return [
           `${info.id} (${info.format.toUpperCase()}${info.license ? `, licence ${info.license}` : ""}${info.gated ? ", needs a licence accepted on Hugging Face first" : ""}):`,
           ...info.variants.map(

@@ -9,6 +9,7 @@ process is confined by the caller: it can read the data folder, write the output
 """
 
 import ast
+import errno
 import os
 import pathlib
 import re
@@ -101,7 +102,8 @@ def _save_open_figures():
 
 
 def _explain(error):
-    if isinstance(error, PermissionError):
+    # What the sandbox answers on a Mac, and on Linux.
+    if isinstance(error, PermissionError) or getattr(error, "errno", None) == errno.EROFS:
         return "Hint: files can only be saved into OUT, for example df.to_csv(OUT / 'result.csv'). Existing files cannot be changed."
     if isinstance(error, FileNotFoundError):
         here = sorted(item.name for item in pathlib.Path(".").iterdir() if item.is_file() and not item.name.startswith("."))[:40]

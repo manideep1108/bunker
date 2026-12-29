@@ -10,8 +10,8 @@ import { navigate } from "@/shell/route"
 export const fitLabel: Record<LocalModel["plan"]["fit"], string> = {
   fits: "Fits in memory",
   tight: "Tight fit",
-  ssd: "Runs from disk, slowly",
-  overnight: "Very slow on this Mac",
+  ssd: "Larger than memory, slower",
+  overnight: "Very slow on this computer",
 }
 
 export function FitBadge(props: { model: LocalModel }) {

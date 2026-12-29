@@ -1,0 +1,65 @@
+# Bunker on Windows with an NVIDIA card
+
+Bunker runs in a small Linux system of its own (WSL), called `Bunker`. You use it in your normal Windows browser. The models run on the graphics card.
+
+It was built and tested on Windows 11 Pro with a GeForce RTX 5070 Ti (16 GB), a Core i5-14600K and 32 GB of memory. Other cards have not been tried.
+
+## Set up
+
+You need a current NVIDIA driver, WSL (`wsl --install --no-distribution`, as administrator, then restart Windows) and Git. In PowerShell:
+
+```powershell
+git clone --depth 1 --branch windows-nvidia https://github.com/manideep1108/bunker.git D:\Bunker\bunker
+powershell -ExecutionPolicy Bypass -File D:\Bunker\bunker\windows\install.ps1 -Location D:\BunkerWSL -Share D:\Bunker\Files
+```
+
+`-Location` is where the Linux system, the engines and the models are kept. `-Share` is the Windows folder Bunker may use. Both can be left out. The script is safe to run again.
+
+## Every day
+
+Double-click `Bunker.cmd`. It starts Bunker if needed and opens it in your browser, signed in.
+
+```powershell
+.\windows\bunker.ps1 open              # the same as Bunker.cmd
+.\windows\bunker.ps1 stop              # stop it, and every model it has loaded
+.\windows\bunker.ps1 share D:\Papers   # let Bunker use one more folder
+.\windows\bunker.ps1 status
+.\windows\bunker.ps1 logs
+```
+
+Bunker holds memory on the card while a model is loaded. Stop it before a game.
+
+## Your files
+
+Bunker cannot see your Windows drives. It sees only the folders you share, under `~/Windows/` in its folder chooser: `D:\Papers` becomes `~/Windows/Papers`. An agent can change files in a folder you share once you open that folder in a conversation, so share copies of anything you cannot lose.
+
+To stop sharing a folder, remove its line from `/etc/fstab` and restart the system. `~/Windows/<name>` is the folder itself and not a copy, so do not delete it to stop sharing:
+
+```powershell
+wsl -d Bunker -u root nano /etc/fstab
+wsl --terminate Bunker
+```
+
+Its own files are at `\\wsl.localhost\Bunker\home\bunker\Bunker\data` in File Explorer.
+
+## What runs what
+
+| For                  | Program                                 | Runs on   | Model                            |
+| -------------------- | --------------------------------------- | --------- | -------------------------------- |
+| Chat, Work, Code     | llama.cpp (CUDA)                        | the card  | any GGUF model from Models       |
+| Search in your files | llama.cpp (CUDA)                        | the card  | EmbeddingGemma 2, Qwen3 Reranker |
+| Pictures             | stable-diffusion.cpp (CUDA)             | the card  | FLUX.2 Klein 4B                  |
+| Dictation            | onnx-asr                                | processor | Parakeet 0.6B v3                 |
+| Read aloud           | kokoro-onnx                             | processor | Kokoro 82M                       |
+| Agent commands       | bubblewrap, in place of macOS's sandbox |           |                                  |
+
+## What is different from the Mac
+
+- **Phone access is off.** Other devices cannot reach a WSL system without changes to Windows' network and firewall settings, so Bunker refuses the switch and says why.
+- **Apple Reminders, Apple Calendar, Bunker.app and notifications** are not there. Reminders arrive in Bunker's Inbox.
+- **"Your voice" training** and **enlarging pictures** are not there: both need programs made for Apple's chips.
+- **MLX models** do not run. The Models pane offers GGUF files only.
+
+## Remove it
+
+`wsl --unregister Bunker` deletes the Linux system with your conversations, files and models in it. Folders you shared stay as they are.

@@ -12,6 +12,9 @@
 //
 // Only add models from their authors or from the mlx-community, mflux-community, unsloth and bartowski
 // organisations, and check the repository exists first.
+//
+// There are two lists: `catalog` for a Mac, and `cardCatalog` for a computer with an NVIDIA card, which runs GGUF
+// models only.
 
 import type { CatalogEntry } from "./api"
 
@@ -99,5 +102,66 @@ export const catalog: readonly Omit<CatalogEntry, "installed">[] = [
     tier: "Voice",
     why: "Reads answers aloud.",
     approxBytes: 0.39e9,
+  },
+]
+
+/**
+ * The same jobs on an NVIDIA card with 16 GB. Its picture and speech models come in several files from several
+ * places, so `bin/bunker-setup images` and `voice` fetch those.
+ */
+export const cardCatalog: readonly Omit<CatalogEntry, "installed">[] = [
+  {
+    repo: "unsloth/Qwen3.5-9B-GGUF",
+    title: "Qwen3.5 9B",
+    role: "chat",
+    tier: "Balanced",
+    why: "Good reasoning and coding, and quick on a graphics card. Sees images.",
+    approxBytes: 5.68e9,
+    variant: "Q4_K_M",
+  },
+  {
+    repo: "unsloth/Qwen3.5-4B-GGUF",
+    title: "Qwen3.5 4B",
+    role: "chat",
+    tier: "Fast",
+    why: "The quickest everyday chat, and the best size for swarms. Sees images.",
+    approxBytes: 2.74e9,
+    variant: "Q4_K_M",
+  },
+  {
+    repo: "unsloth/gemma-4-26B-A4B-it-GGUF",
+    title: "Gemma 4 26B",
+    role: "chat",
+    tier: "Capable",
+    why: "Much the most capable of these. It fills a 16 GB card, so a small part of it runs on the processor: about 50 tokens a second on an RTX 5070 Ti, half the speed of Qwen3.5 9B. For hard questions, one at a time.",
+    approxBytes: 13.6e9,
+    variant: "UD-IQ4_XS",
+  },
+  {
+    repo: "bartowski/allenai_molmoweb2_4B-GGUF",
+    title: "MolmoWeb 2 4B",
+    role: "browser",
+    tier: "Browser",
+    why: "Reads screenshots and operates web pages. Used by the Browser pane.",
+    approxBytes: 2.74e9,
+    variant: "Q4_K_M",
+  },
+  {
+    repo: "ggml-org/embeddinggemma-2-GGUF",
+    title: "EmbeddingGemma 2",
+    role: "embedding",
+    tier: "Knowledge",
+    why: "Lets Bunker search your folders and old conversations by meaning. Small and quick.",
+    approxBytes: 0.31e9,
+    variant: "Q8_0",
+  },
+  {
+    repo: "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+    title: "Qwen3 Reranker 0.6B",
+    role: "reranker",
+    tier: "Knowledge",
+    why: "Puts search results in a better order. Optional; search works without it.",
+    approxBytes: 0.64e9,
+    variant: "Q8_0",
   },
 ]

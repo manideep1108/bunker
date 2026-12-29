@@ -187,7 +187,7 @@ export function writeReport(report: Report) {
   const read = report.pages.length
   return [
     `# ${titled(oneLine(report.question, 140))}`,
-    `*Researched on the web on ${day}. ${read === 1 ? "One page was" : `${read} pages were`} read and ${cited.length} ${cited.length === 1 ? "is" : "are"} cited. A small model on this Mac wrote this from those pages, so check what matters against the sources.*`,
+    `*Researched on the web on ${day}. ${read === 1 ? "One page was" : `${read} pages were`} read and ${cited.length} ${cited.length === 1 ? "is" : "are"} cited. A small model on this computer wrote this from those pages, so check what matters against the sources.*`,
     ...(report.pictures.length > 0
       ? [
           `\`\`\`pictures\n${JSON.stringify(

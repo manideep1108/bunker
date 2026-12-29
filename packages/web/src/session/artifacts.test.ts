@@ -254,7 +254,7 @@ describe("pictures named in a block", () => {
         { file: "/data/files/found/b.PNG", source: "javascript:alert(1)" },
         { file: "/data/state/dev-password", title: "Not a picture" },
         { file: "relative/c.jpg", title: "Not a full path" },
-        { file: "https://elsewhere.example/d.jpg", title: "Not on this Mac" },
+        { file: "https://elsewhere.example/d.jpg", title: "Not on this computer" },
         "words",
         null,
       ]),

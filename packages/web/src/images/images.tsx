@@ -265,7 +265,9 @@ export function ImagesPane(props: { onToggleSidebar: () => void }) {
                 <Icon name="images" size={22} />
               </div>
               <h2>The image engine is not installed</h2>
-              <p>Bunker makes pictures with mflux, which was not found in its tools folder.</p>
+              <p>
+                Install it with <code>bin/bunker setup images</code>, run in Bunker's folder.
+              </p>
             </div>
           </Show>
 
@@ -276,12 +278,15 @@ export function ImagesPane(props: { onToggleSidebar: () => void }) {
               </div>
               <h2>No image model yet</h2>
               <p>
-                FLUX 3 Image Klein makes pictures from a description and edits pictures you give it. It is a 5.3 GB
-                download.
+                {hub.status.system.gpu
+                  ? "An image model makes pictures from a description and edits pictures you give it. Fetch one with bin/bunker setup images; it is a 9 GB download."
+                  : "FLUX 3 Image Klein makes pictures from a description and edits pictures you give it. It is a 5.3 GB download."}
               </p>
-              <button type="button" class="bk-button" onClick={() => navigate({ pane: "library" })}>
-                Get it in Models
-              </button>
+              <Show when={!hub.status.system.gpu}>
+                <button type="button" class="bk-button" onClick={() => navigate({ pane: "library" })}>
+                  Get it in Models
+                </button>
+              </Show>
             </div>
           </Show>
 

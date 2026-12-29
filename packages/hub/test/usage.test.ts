@@ -107,7 +107,7 @@ describe("usage", () => {
     expect(info.since).toBeUndefined()
   })
 
-  test("a day is the day on this Mac's clock, and work is named by pane", () => {
+  test("a day is the day on this computer's clock, and work is named by pane", () => {
     expect(dayOf(new Date(2026, 0, 5, 23, 59).getTime())).toBe("2026-01-05")
     expect(workOf({ agent: "explore" })).toBe("work")
     expect(workOf({ agent: "summary" })).toBe("housekeeping")

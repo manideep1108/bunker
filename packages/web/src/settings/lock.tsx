@@ -65,9 +65,9 @@ export function LockSection() {
         <div>
           <span class="bk-setting-name">Lock this browser</span>
           <span class="bk-setting-help">
-            Signs this browser out. To come back, run <code>bin/bunker open</code> on the Mac or type the password. A
-            lock keeps other people and other devices out of the app; it does not hide Bunker's files from someone using
-            your account on this Mac.
+            Signs this browser out. To come back, run <code>bin/bunker open</code> on the computer or type the password.
+            A lock keeps other people and other devices out of the app; it does not hide Bunker's files from someone
+            using your account on this computer.
           </span>
         </div>
         <button type="button" class="bk-button" onClick={lock}>
@@ -99,7 +99,7 @@ export function LockSection() {
           </label>
         </div>
         <p class="bk-field-help">
-          Replaces the long password Bunker made for itself. It is kept in a file only your Mac account can read, so do
+          Replaces the long password Bunker made for itself. It is kept in a file only your own account can read, so do
           not reuse one from somewhere else. Changing it signs out every browser and device, this one included.
         </p>
         <Show when={hint()}>

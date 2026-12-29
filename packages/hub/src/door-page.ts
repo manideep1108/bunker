@@ -56,12 +56,12 @@ export function setupHtml(page: SetupPage) {
 </ol>
 
 <h2>Check it is the right one</h2>
-<p>The certificate is called <b>${label}</b>. Its SHA-256 fingerprint is shown on the Mac, in Bunker's Settings under Other devices. It should read:</p>
+<p>The certificate is called <b>${label}</b>. Its SHA-256 fingerprint is shown on the computer, in Bunker's Settings under Other devices. It should read:</p>
 <p class="print">${escape(page.fingerprint)}</p>
-<p class="faint">This certificate can only vouch for this Mac on your home network. It cannot be used for any site on the internet.</p>
+<p class="faint">This certificate can only vouch for this computer on your home network. It cannot be used for any site on the internet.</p>
 
 <h2>Then</h2>
-<p>On the Mac, show a pairing code in Bunker's Settings and scan it with this device. Or open Bunker here and sign in with your Bunker password:</p>
+<p>On the computer, show a pairing code in Bunker's Settings and scan it with this device. Or open Bunker here and sign in with your Bunker password:</p>
 <a class="button" href="${escape(page.link)}">Open Bunker</a>
 </body>
 </html>

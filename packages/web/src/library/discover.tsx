@@ -40,7 +40,7 @@ export function Discover(props: { guard: Guard }) {
 
       <section>
         <div class="bk-section-head">
-          <h2>Picked for this Mac</h2>
+          <h2>Picked for this computer</h2>
           <span class="bk-faint">One model per job, sized for {memory(hub.status.system.memoryBytes, 0)}</span>
         </div>
         <div class="bk-cards">
@@ -78,15 +78,17 @@ export function Discover(props: { guard: Guard }) {
               onInput={(event) => setText(event.currentTarget.value)}
             />
           </label>
-          <select
-            aria-label="Format"
-            value={format()}
-            onChange={(event) => setFormat(event.currentTarget.value as "all")}
-          >
-            <option value="all">MLX and GGUF</option>
-            <option value="mlx">MLX only</option>
-            <option value="gguf">GGUF only</option>
-          </select>
+          <Show when={!hub.status.system.gpu}>
+            <select
+              aria-label="Format"
+              value={format()}
+              onChange={(event) => setFormat(event.currentTarget.value as "all")}
+            >
+              <option value="all">MLX and GGUF</option>
+              <option value="mlx">MLX only</option>
+              <option value="gguf">GGUF only</option>
+            </select>
+          </Show>
           <select aria-label="Sort" value={sort()} onChange={(event) => setSort(event.currentTarget.value as "recent")}>
             <option value="downloads">Most downloaded</option>
             <option value="recent">Newest</option>
@@ -107,7 +109,9 @@ export function Discover(props: { guard: Guard }) {
             </p>
           </Match>
           <Match when={query() && results()?.length === 0}>
-            <p class="bk-faint bk-pad">Nothing matched "{query()}" in MLX or GGUF format.</p>
+            <p class="bk-faint bk-pad">
+              Nothing matched "{query()}" in {hub.status.system.gpu ? "GGUF" : "MLX or GGUF"} format.
+            </p>
           </Match>
           <Match when={results()}>
             <div class="bk-cards bk-results">
@@ -351,7 +355,7 @@ function VariantRow(props: {
         <strong>{variant().label}</strong>
         <Show when={props.best}>
           <span class="bk-badge" data-tone="accent">
-            Best for this Mac
+            Best for this computer
           </span>
         </Show>
       </div>

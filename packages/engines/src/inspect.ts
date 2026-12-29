@@ -270,6 +270,17 @@ export async function inspectGguf(file: string, mmproj?: string): Promise<Inspec
       : undefined
   const template = text(meta.get("tokenizer.chat_template"))
   const type = text(meta.get("general.type"))
+  // In Qwen3.5 only every Nth layer keeps the conversation. The others hold a state of one size whatever its
+  // length: 32-bit numbers, so each counts as two here.
+  const every = field("full_attention_interval")
+  const full = layers && every && every > 1 ? Math.floor(layers / every) : undefined
+  const mixed =
+    layers && full && keyLength && valueLength && kvHeads
+      ? {
+          perToken: full * kvHeads * (keyLength + valueLength),
+          fixed: (layers - full) * (field("ssm.inner_size") ?? 0) * (field("ssm.state_size") ?? 0) * 2,
+        }
+      : undefined
   return {
     architecture,
     name: text(meta.get("general.name")),
@@ -279,14 +290,15 @@ export async function inspectGguf(file: string, mmproj?: string): Promise<Inspec
     kvHeads,
     hiddenSize,
     headDim: keyLength ?? (hiddenSize && heads ? hiddenSize / heads : undefined),
-    cache,
+    cache: cache ?? mixed,
     params: number(meta.get("general.parameter_count")),
     vision: mmproj !== undefined || type === "mmproj",
     audio: false,
     // A reranker is built on a chat model and keeps its template, so the name decides, as for a folder.
     kind: /rerank/i.test(path.basename(file))
       ? "reranker"
-      : /embedding/i.test(`${architecture} ${path.basename(file)}`) || (field("pooling_type") !== undefined && !template)
+      : /embedding/i.test(`${architecture} ${path.basename(file)}`) ||
+          (field("pooling_type") !== undefined && !template)
         ? "embedding"
         : "chat",
     ...fromTemplate(template),

@@ -9,7 +9,7 @@ import { contextSteps, recommend } from "@bunker/governor/recommend"
 import { paramsFromBytes, SMALL_PARAMS } from "@bunker/smallmodel"
 import path from "node:path"
 import type { LocalModel, ModelFormat, ModelRole, ModelSettings, ModelSpeed, Preset } from "./api"
-import { catalog } from "./catalog"
+import { cardCatalog, catalog } from "./catalog"
 import type { Db } from "./db"
 
 /** What the library's store reports for one install. */
@@ -24,12 +24,14 @@ export type InstalledModel = {
   readonly companions: readonly string[]
 }
 
+/** Engines available on this machine, by model format. `speech` runs speech models that are in none of them. */
+export type AvailableEngines = Partial<Record<ModelFormat | "speech", LocalModel["engine"]>>
+
 export type ModelsOptions = {
   readonly installed: () => Promise<readonly InstalledModel[]>
   readonly db: Db
   readonly machine: Machine
-  /** Engines available on this machine, by format. */
-  readonly engines: Partial<Record<ModelFormat, LocalModel["engine"]>>
+  readonly engines: AvailableEngines
   /** Extra models that exist without files, for the fake engine. */
   readonly extra?: () => readonly LocalModel[]
 }
@@ -38,7 +40,7 @@ export type ModelsOptions = {
 export function displayName(repo: string, inspected?: Inspected) {
   const leaf = repo.split("/").at(-1) ?? repo
   const cleaned = leaf
-    .replace(/[-_.](mlx|gguf|mflux)\b/gi, "")
+    .replace(/[-_.](mlx|gguf|mflux|onnx)\b/gi, "")
     .replace(/[-_.](\d+(\.\d+)?bit|q\d+|bf16|fp16|f16|mxfp\d|dwq|qat)\b/gi, "")
     .replace(/^allenai_/i, "")
     .replace(/[-_]+/g, " ")
@@ -112,7 +114,7 @@ export function presetsFor(
       {
         id: "balanced",
         title: "Balanced",
-        summary: "Bunker's own choice for this model on this Mac.",
+        summary: "Bunker's own choice for this model on this computer.",
         settings: {},
         shape: recommended,
       },
@@ -238,7 +240,7 @@ export function createModels(options: ModelsOptions) {
       repo: installed.repo,
       // A model from Bunker's own picks keeps the name its card has.
       name:
-        catalog.find((entry) => entry.repo === installed.repo && !entry.variant)?.title ??
+        [...catalog, ...cardCatalog].find((entry) => entry.repo === installed.repo && !entry.variant)?.title ??
         displayName(installed.repo, inspected),
       format: installed.format,
       engine:
@@ -248,9 +250,11 @@ export function createModels(options: ModelsOptions) {
         (role !== "image" && role !== "other" && installed.format === "mlx") ||
         ((role === "embedding" || role === "reranker") && installed.format === "gguf")
           ? (options.engines[installed.format] ?? "none")
-          : installed.format === "mflux"
-            ? "mflux"
-            : "none",
+          : (role === "speech-to-text" || role === "text-to-speech") && installed.format === "other"
+            ? (options.engines.speech ?? "none")
+            : installed.format === "mflux"
+              ? "mflux"
+              : "none",
       role,
       purpose: role === "chat" && /molmoweb|ui-tars|fara-/i.test(installed.repo) ? ("browser" as const) : undefined,
       quant: installed.quant,
@@ -296,11 +300,18 @@ export function createModels(options: ModelsOptions) {
     /** The engine-facing view of a model, or nothing when it is not installed or cannot be served. */
     async ref(id: string): Promise<ModelRef | undefined> {
       const model = await get(id)
-      if (!model || (model.format !== "mlx" && model.format !== "gguf" && model.engine !== "fake")) return undefined
+      if (!model) return undefined
+      const format =
+        model.engine === "fake" || model.engine === "speech"
+          ? model.engine
+          : model.format === "mlx" || model.format === "gguf"
+            ? model.format
+            : undefined
+      if (!format) return undefined
       const installed = (await options.installed()).find((item) => modelID(item) === id)
       return {
         id,
-        format: model.engine === "fake" ? "fake" : (model.format as "mlx" | "gguf"),
+        format,
         path: model.path,
         mmproj: installed?.companions.find((file) => /mmproj/i.test(path.basename(file))),
         bytes: model.bytes,

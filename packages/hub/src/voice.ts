@@ -2,10 +2,12 @@
 //
 // Both models are small helper models the MLX engine serves beside the chat model. Audio never leaves this Mac.
 // The engine reads WAV, MP3, FLAC and Ogg itself; other formats are first converted with `afconvert`, which
-// every Mac has, so nothing extra needs installing.
+// every Mac has, or with ffmpeg elsewhere. Without the MLX engine, a small server of Bunker's own runs both
+// models (packages/engines/python/speech.py).
 
 import type { Endpoint } from "@bunker/engines/types"
 import { randomUUID } from "node:crypto"
+import { existsSync } from "node:fs"
 import { mkdir, readdir, stat, unlink } from "node:fs/promises"
 import path from "node:path"
 import type { LocalModel, Transcript, VoiceInfo, VoiceSettings } from "./api"
@@ -30,8 +32,10 @@ const defaults: VoiceSettings = { voice: "af_heart", speed: 1 }
 
 /** What the speech-to-text engine opens by itself. */
 const direct = /\.(wav|mp3|flac|ogg)$/i
-/** What can be transcribed at all: the above, and what `afconvert` turns into WAV. */
+/** What can be transcribed at all: the above, and what the converter turns into WAV. */
 export const audioFile = /\.(wav|mp3|flac|ogg|m4a|aac|aiff?|caf|mp4|m4b|m4v|mov|3gp|amr)$/i
+
+const AFCONVERT = "/usr/bin/afconvert"
 
 /** The most text one request speaks; the app sends long answers a few sentences at a time. */
 const MOST_SPOKEN = 3000
@@ -56,8 +60,26 @@ export function voiceLabel(id: string) {
   return [shown, accent, gender].filter(Boolean).join(", ")
 }
 
-async function afconvert(from: string, to: string) {
-  const child = Bun.spawn(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", from, to], {
+async function toWav(from: string, to: string) {
+  const command = existsSync(AFCONVERT)
+    ? [AFCONVERT, "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", from, to]
+    : [
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-i",
+        from,
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        to,
+      ]
+  const child = Bun.spawn(command, {
     stdout: "ignore",
     stderr: "ignore",
     timeout: 300_000,
@@ -66,6 +88,15 @@ async function afconvert(from: string, to: string) {
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
+
+/** The one file kokoro-onnx keeps all its voices in: a zip archive with one table per voice. */
+const VOICES = "voices-v1.0.bin"
+async function packed(archive: string) {
+  if (!existsSync(archive)) return []
+  const child = Bun.spawn(["unzip", "-Z1", archive], { stdout: "pipe", stderr: "ignore" })
+  const names = await new Response(child.stdout).text()
+  return (await child.exited) === 0 ? names.split("\n").filter(Boolean) : []
+}
 
 export function createVoice(options: VoiceOptions) {
   const fetcher = options.fetch ?? fetch
@@ -79,10 +110,13 @@ export function createVoice(options: VoiceOptions) {
   /** The voices this text-to-speech model comes with. Languages that need extra packages are left out. */
   async function voices(model: LocalModel | undefined) {
     if (!model) return []
-    const files = await readdir(path.join(model.path, "voices")).catch(() => [])
+    const files = [
+      ...(await readdir(path.join(model.path, "voices")).catch(() => [])),
+      ...(await packed(path.join(model.path, VOICES))),
+    ]
     const ids = files
-      .filter((file) => /\.(safetensors|pt)$/.test(file))
-      .map((file) => file.replace(/\.(safetensors|pt)$/, ""))
+      .filter((file) => /\.(safetensors|pt|npy)$/.test(file))
+      .map((file) => file.replace(/\.(safetensors|pt|npy)$/, ""))
       .filter((id) => accents[id[0] ?? ""] !== undefined)
     // A voice often comes in two file formats; it is one voice.
     return [...new Set(ids)].toSorted().map((id) => ({ id, label: voiceLabel(id) }))
@@ -105,7 +139,7 @@ export function createVoice(options: VoiceOptions) {
     const began = Date.now()
     await mkdir(scratch, { recursive: true })
     const converted = direct.test(file) ? undefined : path.join(scratch, `${randomUUID()}.wav`)
-    if (converted && !(await (options.convert ?? afconvert)(file, converted))) {
+    if (converted && !(await (options.convert ?? toWav)(file, converted))) {
       await unlink(converted).catch(() => undefined)
       throw new HttpError(415, "That file could not be read as audio.", "unreadable")
     }
@@ -205,7 +239,7 @@ export function createVoice(options: VoiceOptions) {
   const tool: HubTool = {
     name: "transcribe",
     description:
-      "Write out what is said in an audio or video file on this Mac (a recording, a voice memo, a meeting). Returns the words as text.",
+      "Write out what is said in an audio or video file on this computer (a recording, a voice memo, a meeting). Returns the words as text.",
     parameters: {
       type: "object",
       properties: { path: { type: "string", description: "The full path of the file." } },

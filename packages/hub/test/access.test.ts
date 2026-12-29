@@ -16,7 +16,7 @@ describe("access from the home network", () => {
   })
 
   /** `real` makes real certificates and opens a real door on free ports; otherwise both are stand-ins. */
-  async function start(input: { real?: boolean; target?: number; failing?: string } = {}) {
+  async function start(input: { real?: boolean; target?: number; failing?: string; hidden?: boolean } = {}) {
     const dir = await mkdtemp(path.join(os.tmpdir(), "bunker-access-"))
     cleanup.push(() => rm(dir, { recursive: true, force: true }))
     const home = resolveHome(dir)
@@ -33,6 +33,7 @@ describe("access from the home network", () => {
         port: input.target ?? 4096,
         ...(input.real ? { securePort: 0, setupPort: 0 } : {}),
         localName: async () => "Kitchen-Mac",
+        hidden: async () => input.hidden ?? false,
         reveal: (file) => revealed.push(file),
         ...(input.real
           ? {}
@@ -137,6 +138,15 @@ describe("access from the home network", () => {
     expect(doors[1]?.replaced).toBe(1)
   })
 
+  test("inside Windows, where no other device could reach it, it says so and stays off", async () => {
+    const { call, doors } = await start({ hidden: true })
+    const on = await call<{ error: { message: string } }>("PUT", "/settings/access", { lan: true })
+    expect(on.status).toBe(400)
+    expect(on.body.error.message).toContain("WSL")
+    expect((await call<AccessInfo>("GET", "/settings/access")).body).toMatchObject({ lan: false, active: false })
+    expect(doors).toHaveLength(0)
+  })
+
   test("a door that cannot be opened is reported, not hidden", async () => {
     const { call } = await start({ failing: "The port is taken." })
     const on = await call<AccessInfo>("PUT", "/settings/access", { lan: true })
@@ -144,7 +154,7 @@ describe("access from the home network", () => {
     expect(on.body.secure).toBeUndefined()
   })
 
-  test("only links to this Mac through the door, or to its certificate page, are drawn as a code", async () => {
+  test("only links to this computer through the door, or to its certificate page, are drawn as a code", async () => {
     const { call } = await start()
     const draw = async (text: unknown) => (await call<{ svg: string }>("POST", "/settings/access/qr", { text })).status
     // Nothing is drawn while the door is closed.

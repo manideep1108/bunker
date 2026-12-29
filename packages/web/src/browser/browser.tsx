@@ -373,8 +373,8 @@ export function BrowserPane(props: { onToggleSidebar: () => void }) {
                 </select>
               </label>
               <small class="bk-faint">
-                Addresses on your own network and on this Mac are always refused unless you list them. The agent never
-                types passwords, codes or card numbers: take over and type them yourself.
+                Addresses on your own network and on this computer are always refused unless you list them. The agent
+                never types passwords, codes or card numbers: take over and type them yourself.
               </small>
             </section>
           )}

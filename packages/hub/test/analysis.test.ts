@@ -9,9 +9,12 @@ import { resolveHome } from "../src/home"
 import { createRouter, HttpError } from "../src/router"
 import { createSandbox } from "../src/sandbox"
 
-// These run real Python inside the real sandbox, so they need Bunker's analysis environment and a Mac.
-const python = path.join(os.homedir(), "Bunker", "tools", "analysis", "bin", "python")
-const can = process.platform === "darwin" && existsSync(python)
+// These run real Python inside the real sandbox, so they need Bunker's analysis environment: in ~/Bunker/data, or
+// ~/Bunker itself, where older installs keep it.
+const python = [["data", "tools"], ["tools"]]
+  .map((parts) => path.join(os.homedir(), "Bunker", ...parts, "analysis", "bin", "python"))
+  .find((file, index, all) => existsSync(file) || index === all.length - 1)!
+const can = existsSync(python)
 
 const cleanup: (() => unknown)[] = []
 afterEach(async () => {
@@ -126,7 +129,7 @@ describe.skipIf(!can)("running code", () => {
 
     const overwrite = await attempt("open('sales.csv', 'w').write('gone')")
     expect(overwrite.ok).toBe(false)
-    expect(overwrite.error).toContain("PermissionError")
+    expect(overwrite.error).toMatch(/PermissionError|Read-only file system/)
     expect(overwrite.error).toContain("Hint: files can only be saved into OUT")
     expect(await readFile(path.join(hub.data, "sales.csv"), "utf8")).toBe(sales)
 
@@ -139,7 +142,9 @@ describe.skipIf(!can)("running code", () => {
     expect(elsewhere.output).not.toContain("not for the code")
 
     const mine = await attempt(`import os\nprint(sorted(os.listdir(${JSON.stringify(os.homedir())}))[:3])`)
-    expect(mine.ok).toBe(false)
+    // On a Mac the home folder cannot be listed. On Linux it is not there, but for the way to Bunker's own Python.
+    if (process.platform === "darwin") expect(mine.ok).toBe(false)
+    else expect(mine.output.trim()).toBe("['Bunker']")
 
     const net = await attempt(
       `import urllib.request\nprint(urllib.request.urlopen('http://127.0.0.1:${server.port}/', timeout=3).read())`,

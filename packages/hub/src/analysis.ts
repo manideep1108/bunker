@@ -76,7 +76,8 @@ export function createAnalysis(options: AnalysisOptions) {
     const interpreter = path.dirname(path.dirname(real))
     // On Linux the sandbox starts from an empty disk, and uv's environments point at the interpreter through a
     // link that sits beside it, so the folder holding both is needed.
-    const held = process.platform === "linux" && !interpreter.startsWith("/usr") ? path.dirname(interpreter) : interpreter
+    const held =
+      process.platform === "linux" && !interpreter.startsWith("/usr") ? path.dirname(interpreter) : interpreter
     return [environment, held, scripts]
   }
 
@@ -84,7 +85,7 @@ export function createAnalysis(options: AnalysisOptions) {
     if (!ready())
       throw new HttpError(
         409,
-        "Data analysis is not set up on this Mac yet. Run `bin/bunker-setup analysis` in Bunker's folder.",
+        "Data analysis is not set up on this computer yet. Run `bin/bunker-setup analysis` in Bunker's folder.",
         "not_ready",
       )
   }

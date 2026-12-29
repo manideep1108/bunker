@@ -5,6 +5,7 @@
 #   bin/bunker open       start it if needed, then open the app in your browser, already signed in
 #   bin/bunker stop       stop it, and every model it has loaded
 #   bin/bunker restart    stop, then start
+#   bin/bunker hold       start, then wait until Bunker is stopped (Windows ends its Linux system when nothing waits)
 #   bin/bunker status     whether it is running, and where
 #   bin/bunker link       print a sign-in link that works once, for another browser on this Mac
 #   bin/bunker logs       follow the server's log
@@ -58,7 +59,7 @@ start() {
     say "Something else is using port $PORT. Stop it, or start Bunker on another port: BUNKER_PORT=4100 bin/bunker start"
     exit 1
   fi
-  command -v bun >/dev/null 2>&1 || { say "Bunker needs bun. Install it with: brew install bun"; exit 1; }
+  command -v bun >/dev/null 2>&1 || { say "Bunker needs bun. Install it with: $(if [ "$(uname -s)" = Linux ]; then echo "windows/provision.sh"; else echo "brew install bun"; fi)"; exit 1; }
   [ -f "$ROOT/packages/web/dist/index.html" ] || build
   mkdir -p "$STATE" "$LOGS"
   [ -f "$LOG" ] && mv -f "$LOG" "$LOG.1"
@@ -85,6 +86,19 @@ stop() {
   if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fi
   rm -f "$PIDFILE"
   say "Bunker stopped."
+}
+
+# Waits while Bunker runs. A restart leaves a short gap, so it has to be gone for a while to count as stopped.
+hold() {
+  start
+  # One is enough: after a restart the one from before is still waiting.
+  exec 9>"$STATE/hold.lock"
+  flock -n 9 || exit 0
+  gone=0
+  while [ "$gone" -lt 6 ]; do
+    sleep 5
+    if server_pid >/dev/null; then gone=0; else gone=$((gone + 1)); fi
+  done
 }
 
 status() {
@@ -135,9 +149,15 @@ case "${1:-}" in
   start) start ;;
   stop) stop ;;
   restart) stop; start ;;
+  hold) hold ;;
   status) status ;;
   link) link ;;
-  open) open "$(link)" ;;
+  open)
+    if command -v open >/dev/null 2>&1; then open "$(link)"; else
+      # In Bunker's own Linux system there is no browser: windows/bunker.ps1 opens the link in the one on Windows.
+      say "Open this in your browser within five minutes: $(link)"
+    fi
+    ;;
   logs) exec tail -n 40 -f "$LOG" ;;
   build) build ;;
   app) shift; exec "$ROOT/mac/build.sh" "$@" ;;
@@ -146,5 +166,5 @@ case "${1:-}" in
   upstream) shift; exec "$ROOT/bin/bunker-upstream" "$@" ;;
   backup) backup "${2:-}" ;;
   restore) restore "${2:-}" ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; [ -z "${1:-}" ] || exit 2 ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; [ -z "${1:-}" ] || exit 2 ;;
 esac

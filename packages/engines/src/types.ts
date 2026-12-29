@@ -2,7 +2,8 @@
 
 import type { RunShape as PlannedShape } from "@bunker/governor/fit"
 
-export type ModelFormat = "mlx" | "gguf" | "fake"
+/** "speech" is a folder the speech server (`python/speech.py`) reads. */
+export type ModelFormat = "mlx" | "gguf" | "speech" | "fake"
 
 /** A model on disk that an engine can serve. */
 export type ModelRef = {

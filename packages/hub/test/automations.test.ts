@@ -78,7 +78,7 @@ describe("automations", () => {
 
   const remind = (text: string, when: string, repeat?: string) => ({ when, repeat, action: { type: "remind", text } })
 
-  test("a reminder waits for its time, then lands in the inbox and on the Mac, once", async () => {
+  test("a reminder waits for its time, then lands in the inbox and on the computer, once", async () => {
     const { clock, call, list, inboxNow, notices, automations, events } = await start()
     const made = await call<Automation>("POST", "/automations", remind("Call the dentist", "in 10 minutes"))
     expect(made.status).toBe(200)

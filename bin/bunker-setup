@@ -1,17 +1,20 @@
 #!/bin/sh
 # Sets up the programs Bunker runs beside itself, all under the Bunker data folder (`data/tools` beside this code folder).
-# Nothing here needs an administrator password, and nothing is installed system-wide except llama.cpp, which
-# comes from Homebrew. Every part is skipped when it is already there, so running this again is safe.
+# Nothing here needs an administrator password, and nothing is installed system-wide except, on a Mac, llama.cpp,
+# which comes from Homebrew. Every part is skipped when it is already there, so running this again is safe.
 #
 #   bin/bunker-setup            what is installed and what is missing
 #   bin/bunker-setup all        everything below
 #   bin/bunker-setup engine     the MLX model server (omlx 0.8.9, from its tagged source) and llama.cpp
 #   bin/bunker-setup voice      what the speech models need inside the engine
 #   bin/bunker-setup images     the image generator (mflux)
+#   bin/bunker-setup documents  the reader of PDFs and Word files (comes with the engine on a Mac)
 #   bin/bunker-setup browser    the browser agents drive (Chromium, through Playwright)
 #   bin/bunker-setup analysis   Python with pandas and matplotlib for data analysis
 #
-# Model weights are not installed here: download them in the app, under Models.
+# Model weights are not installed here: download them in the app, under Models. On Linux with an NVIDIA card the
+# parts are others: llama.cpp for CUDA, stable-diffusion.cpp for pictures and a small speech server. The weights of
+# the last two come in several files from several places, so there `voice` and `images` fetch them as well.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOME_DIR="${BUNKER_HOME:-$(dirname "$ROOT")/data}"
@@ -23,6 +26,11 @@ LLAMA_BUILD="b13805"
 LLAMA_CUDA="13.5"
 LLAMA_SUM="5e173005db1c1880d938f358ee34d69fbf6b96677d6ac4f8199f2018ad83b3f9"
 CUDART_SUM="9e8f3e39e58e0e5384ac88d05193feee60b74523a85bdd69bcd196923a5ef721"
+# stable-diffusion.cpp for Linux with an NVIDIA card, and the picture model it runs.
+SD_BUILD="master-1352-400a530"
+SD_FILE="sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip"
+SD_SUM="371de58a09cde25469771796e8d7fdd49d81d902bd8c722ec7bf110aa2abb4ef"
+HF="https://huggingface.co"
 LINUX="$([ "$(uname -s)" = Linux ] && echo yes || echo no)"
 # Beside the environments that use it, so the sandbox can be given one folder (packages/hub/src/analysis.ts).
 [ "$LINUX" = no ] || export UV_PYTHON_INSTALL_DIR="$TOOLS/python" UV_PYTHON_PREFERENCE=only-managed
@@ -32,7 +40,7 @@ say() { printf '%s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 need_uv() {
   have uv && return 0
-  say "uv is needed to set up Python tools. Install it with: brew install uv"
+  say "uv is needed to set up Python tools. Install it with: $(if [ "$LINUX" = yes ]; then echo "windows/provision.sh"; else echo "brew install uv"; fi)"
   exit 1
 }
 
@@ -40,14 +48,43 @@ mark() { if [ "$2" = yes ]; then say "  ready    $1"; else say "  missing  $1   
 present() { if [ -e "$1" ]; then echo yes; else echo no; fi; }
 imports() { if [ -x "$1" ] && "$1" -c "import $2" >/dev/null 2>&1; then echo yes; else echo no; fi; }
 
+PARAKEET="$HOME_DIR/models/other/istupakov/parakeet-tdt-0.6b-v3-onnx"
+KOKORO="$HOME_DIR/models/other/thewh1teagle/kokoro-82m-onnx"
+FLUX="$HOME_DIR/models/image/unsloth/flux2-klein-4b-gguf"
+
 check() {
   say "Bunker tools in $TOOLS"
-  mark "MLX model server (omlx)" "$(present "$TOOLS/omlx/bin/omlx")" "bin/bunker-setup engine"
-  mark "llama.cpp server" "$(if have llama-server; then echo yes; else echo no; fi)" "bin/bunker-setup engine"
-  mark "speech packages" "$(imports "$TOOLS/omlx/bin/python" "misaki, en_core_web_sm")" "bin/bunker-setup voice"
-  mark "image generator (mflux)" "$(present "$TOOLS/mflux/bin/python")" "bin/bunker-setup images"
+  if [ "$LINUX" = yes ]; then
+    mark "llama.cpp server" "$(present "$TOOLS/llama.cpp/.build")" "bin/bunker-setup engine"
+    mark "speech server" "$(imports "$TOOLS/speech/bin/python" "onnx_asr, kokoro_onnx")" "bin/bunker-setup voice"
+    mark "speech models" "$(present "$KOKORO/voices-v1.0.bin")" "bin/bunker-setup voice"
+    mark "image generator (stable-diffusion.cpp)" "$(present "$TOOLS/sd.cpp/.build")" "bin/bunker-setup images"
+    mark "image model (FLUX.2 Klein 4B)" "$(present "$FLUX/vae/flux2-vae.safetensors")" "bin/bunker-setup images"
+    mark "document reader" "$(present "$TOOLS/documents/bin/markitdown")" "bin/bunker-setup documents"
+  else
+    mark "MLX model server (omlx)" "$(present "$TOOLS/omlx/bin/omlx")" "bin/bunker-setup engine"
+    mark "llama.cpp server" "$(if have llama-server; then echo yes; else echo no; fi)" "bin/bunker-setup engine"
+    mark "speech packages" "$(imports "$TOOLS/omlx/bin/python" "misaki, en_core_web_sm")" "bin/bunker-setup voice"
+    mark "image generator (mflux)" "$(present "$TOOLS/mflux/bin/python")" "bin/bunker-setup images"
+  fi
   mark "browser for agents" "$(if ls "$TOOLS/browsers" 2>/dev/null | grep -q '^chromium-'; then echo yes; else echo no; fi)" "bin/bunker-setup browser"
   mark "data analysis" "$(imports "$TOOLS/analysis/bin/python" "pandas, matplotlib, openpyxl")" "bin/bunker-setup analysis"
+}
+
+# One file, kept only when it has the sum it is known to have. A download that broke off goes on where it stopped.
+#   file <address> <sum> <where it goes>
+file() {
+  [ ! -f "$3" ] || return 0
+  mkdir -p "$(dirname "$3")"
+  say "Fetching ${3##*/}"
+  # A connection that has gone quiet for half a minute is dropped and tried again.
+  curl -fsSL --retry 8 --retry-all-errors --speed-limit 10000 --speed-time 30 -C - -o "$3.partial" "$1" || [ -f "$3.partial" ]
+  if ! printf '%s  %s\n' "$2" "$3.partial" | sha256sum -c - >/dev/null 2>&1; then
+    rm -f "$3.partial"
+    say "The download is not complete, or not the file expected. Run this again. ($1)"
+    exit 1
+  fi
+  mv "$3.partial" "$3"
 }
 
 # One file of a release, checked against the sum it is known to have, unpacked into the folder.
@@ -87,8 +124,25 @@ engine() {
   fi
 }
 
+voice_linux() {
+  if [ "$(imports "$TOOLS/speech/bin/python" "onnx_asr, kokoro_onnx")" = no ]; then
+    [ -x "$TOOLS/speech/bin/python" ] || uv venv --python 3.12 "$TOOLS/speech"
+    uv pip install --python "$TOOLS/speech/bin/python" "onnx-asr[cpu]==0.13.0" "kokoro-onnx==0.7.0"
+  fi
+  from="$HF/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e"
+  file "$from/encoder-model.int8.onnx" 9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441 "$PARAKEET/encoder-model.int8.onnx"
+  file "$from/decoder_joint-model.int8.onnx" 4a4a463225c6fb65618ce2d26b4a38e825a372a170b7dcbc1cd23a3e6d6dc5b0 "$PARAKEET/decoder_joint-model.int8.onnx"
+  file "$from/nemo128.onnx" 52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07 "$PARAKEET/nemo128.onnx"
+  # Two small text files that Hugging Face lists no sum for; the address names the exact version.
+  for name in vocab.txt config.json; do [ -f "$PARAKEET/$name" ] || curl -fsSL -o "$PARAKEET/$name" "$from/$name"; done
+  from="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1"
+  file "$from/kokoro-v1.0.onnx" beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a "$KOKORO/kokoro-v1.0.onnx"
+  file "$from/voices-v1.0.bin" bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d "$KOKORO/voices-v1.0.bin"
+}
+
 voice() {
   need_uv
+  if [ "$LINUX" = yes ]; then voice_linux; return 0; fi
   [ -x "$TOOLS/omlx/bin/python" ] || engine
   if [ "$(imports "$TOOLS/omlx/bin/python" "misaki, en_core_web_sm")" = no ]; then
     # The engine's own "audio" extra, without the engine's pinned copy of mlx-audio, which is already installed.
@@ -101,18 +155,50 @@ voice() {
   fi
 }
 
+images_linux() {
+  dir="$TOOLS/sd.cpp"
+  if [ "$(cat "$dir/.build" 2>/dev/null || true)" != "$SD_BUILD" ]; then
+    file "https://github.com/leejet/stable-diffusion.cpp/releases/download/$SD_BUILD/$SD_FILE" "$SD_SUM" "$dir/sd.zip"
+    unzip -qo "$dir/sd.zip" -d "$dir"
+    rm -f "$dir/sd.zip"
+    echo "$SD_BUILD" > "$dir/.build"
+  fi
+  if [ "$(imports "$dir/bin/python" PIL)" = no ]; then
+    [ -x "$dir/bin/python" ] || uv venv --allow-existing --python 3.12 "$dir"
+    uv pip install --python "$dir/bin/python" "pillow==13.0.0"
+  fi
+  file "$HF/unsloth/FLUX.2-klein-4B-GGUF/resolve/a09d5bb51ac4000ccd9643d10e9db3ed14200508/flux-2-klein-4b-Q8_0.gguf" \
+    24a812e8f9b640e21c784164ea48571d8017ca22873696f4badeeabb006d509c "$FLUX/transformer/flux-2-klein-4b-Q8_0.gguf"
+  file "$HF/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q8_0.gguf" \
+    eed555233267a33c7e8ee31682762cc7751b3f6d224039086e0e846f05fffa5d "$FLUX/text_encoder/Qwen3-4B-Q8_0.gguf"
+  file "$HF/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors" \
+    868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3 "$FLUX/vae/flux2-vae.safetensors"
+}
+
 images() {
   need_uv
+  if [ "$LINUX" = yes ]; then images_linux; return 0; fi
   if [ ! -x "$TOOLS/mflux/bin/python" ]; then
     uv venv --python 3.12 "$TOOLS/mflux"
     uv pip install --python "$TOOLS/mflux/bin/python" "mflux==$MFLUX_VERSION"
   fi
 }
 
+documents() {
+  # On a Mac the MLX engine brings the same program with it.
+  [ "$LINUX" = yes ] || return 0
+  need_uv
+  if [ ! -x "$TOOLS/documents/bin/markitdown" ]; then
+    uv venv --allow-existing --python 3.12 "$TOOLS/documents"
+    uv pip install --python "$TOOLS/documents/bin/python" "markitdown[docx,outlook,pdf,pptx,xls,xlsx]==0.1.10"
+  fi
+}
+
 browser() {
   if ! ls "$TOOLS/browsers" 2>/dev/null | grep -q '^chromium-'; then
     [ -x "$ROOT/packages/browser/node_modules/.bin/playwright-core" ] || (cd "$ROOT" && bun install)
-    PLAYWRIGHT_BROWSERS_PATH="$TOOLS/browsers" "$ROOT/packages/browser/node_modules/.bin/playwright-core" install chromium
+    # Run by bun, so that nothing here needs Node.
+    PLAYWRIGHT_BROWSERS_PATH="$TOOLS/browsers" bun "$ROOT/packages/browser/node_modules/playwright-core/cli.js" install chromium
   fi
 }
 
@@ -130,8 +216,9 @@ case "${1:-check}" in
   engine) engine; check ;;
   voice) voice; check ;;
   images) images; check ;;
+  documents) documents; check ;;
   browser) browser; check ;;
   analysis) analysis; check ;;
-  all) engine; voice; images; browser; analysis; check ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  all) engine; voice; images; documents; browser; analysis; check ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

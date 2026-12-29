@@ -6,6 +6,7 @@ import { createSignal, For, Show } from "solid-js"
 import type { NotificationSettings, WebAccess } from "@/hub/client"
 import { useHub } from "@/hub/store"
 import { bytes, describeError, memory, tildePath } from "@/lib/format"
+import { isMac } from "@/lib/machine"
 import { Icon } from "@/shell/icons"
 import { shortcuts } from "@/shell/palette"
 import { navigate } from "@/shell/route"
@@ -18,7 +19,7 @@ import { LockSection } from "./lock"
 import { useVoice } from "@/voice/voice"
 
 const schemes = [
-  { id: "system", label: "Match the Mac" },
+  { id: "system", label: "Match the computer" },
   { id: "light", label: "Light" },
   { id: "dark", label: "Dark" },
 ] as const
@@ -84,7 +85,7 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
             <div class="bk-setting">
               <div>
                 <span class="bk-setting-name">Colours</span>
-                <span class="bk-setting-help">Light, dark, or whatever the Mac is using.</span>
+                <span class="bk-setting-help">Light, dark, or whatever the computer is using.</span>
               </div>
               <div class="bk-tabs" role="radiogroup" aria-label="Colours">
                 <For each={schemes}>
@@ -125,7 +126,7 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
               <div>
                 <span class="bk-setting-name">Offline lock</span>
                 <span class="bk-setting-help">
-                  Blocks everything that would leave this Mac: model search and downloads, web search and pages for
+                  Blocks everything that would leave this computer: model search and downloads, web search and pages for
                   agents, and the browser pane. Chat, Work, Code and Images keep working.
                 </span>
               </div>
@@ -226,29 +227,33 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
 
           <BackupSection />
 
-          <section class="bk-setting-group" aria-labelledby="set-notify">
-            <h2 id="set-notify">Notifications</h2>
-            <label class="bk-setting">
-              <div>
-                <span class="bk-setting-name">Notifications on this Mac</span>
-                <span class="bk-setting-help">
-                  Reminders and finished tasks appear as Mac notifications, as well as in the Inbox. They come from the
-                  Mac itself, so they show even when this page is closed, as long as Bunker is running.
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                class="bk-switch"
-                role="switch"
-                checked={notifications()?.mac ?? true}
-                onChange={(event) =>
-                  guard(hub.api.notifications.set({ mac: event.currentTarget.checked }).then(setNotifications))
-                }
-              />
-            </label>
-          </section>
+          <Show when={isMac(system())}>
+            <section class="bk-setting-group" aria-labelledby="set-notify">
+              <h2 id="set-notify">Notifications</h2>
+              <label class="bk-setting">
+                <div>
+                  <span class="bk-setting-name">Notifications on this computer</span>
+                  <span class="bk-setting-help">
+                    Reminders and finished tasks appear as Mac notifications, as well as in the Inbox. They come from
+                    the Mac itself, so they show even when this page is closed, as long as Bunker is running.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  class="bk-switch"
+                  role="switch"
+                  checked={notifications()?.mac ?? true}
+                  onChange={(event) =>
+                    guard(hub.api.notifications.set({ mac: event.currentTarget.checked }).then(setNotifications))
+                  }
+                />
+              </label>
+            </section>
+          </Show>
 
-          <AppleSection />
+          <Show when={isMac(system())}>
+            <AppleSection />
+          </Show>
 
           <section class="bk-setting-group" aria-labelledby="set-voice">
             <h2 id="set-voice">Voice</h2>
@@ -262,8 +267,8 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
                   >
                     {(model) => (
                       <>
-                        {model().name} turns what you say into text on this Mac. Press the microphone in any message
-                        box; attach a recording to have it written out.
+                        {model().name} turns what you say into text on this computer. Press the microphone in any
+                        message box; attach a recording to have it written out.
                       </>
                     )}
                   </Show>
@@ -414,17 +419,19 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
           <UsageSection />
 
           <section class="bk-setting-group" aria-labelledby="set-mac">
-            <h2 id="set-mac">This Mac</h2>
+            <h2 id="set-mac">This computer</h2>
             <section class="bk-stats">
               <div class="bk-stat">
                 <span class="bk-stat-label">Chip</span>
                 <span class="bk-stat-value">{system().chip.replace(/^Apple /, "")}</span>
                 <span class="bk-stat-note">
-                  {system().performanceCores} fast and {system().efficiencyCores} efficient cores
+                  {system().gpu
+                    ? "Graphics card, where models run"
+                    : `${system().performanceCores} fast and ${system().efficiencyCores} efficient cores`}
                 </span>
               </div>
               <div class="bk-stat">
-                <span class="bk-stat-label">Memory</span>
+                <span class="bk-stat-label">{system().gpu ? "Card memory" : "Memory"}</span>
                 <span class="bk-stat-value">{memory(system().memoryBytes, 0)}</span>
                 <span class="bk-stat-note">{memory(hub.status.modelBudgetBytes)} usable by one model</span>
               </div>
@@ -434,10 +441,12 @@ export function SettingsPane(props: { onToggleSidebar: () => void }) {
                 <span class="bk-stat-note">{bytes(hub.status.reserveBytes, 0)} is always kept free</span>
               </div>
             </section>
-            <CacheRow />
+            <Show when={isMac(system())}>
+              <CacheRow />
+            </Show>
             <p class="bk-faint">
-              Bunker {hub.status.version} on {system().os}. Built on OpenCode, with omlx, llama.cpp and mflux as
-              engines.
+              Bunker {hub.status.version} on {system().os}. Built on OpenCode, with{" "}
+              {isMac(system()) ? "omlx, llama.cpp and mflux" : "llama.cpp and stable-diffusion.cpp"} as engines.
             </p>
           </section>
         </div>

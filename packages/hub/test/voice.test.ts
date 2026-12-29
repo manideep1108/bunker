@@ -103,6 +103,20 @@ describe("voice", () => {
     expect(voiceLabel("custom")).toBe("Custom")
   })
 
+  test.skipIf(!Bun.which("python3") || !Bun.which("unzip"))(
+    "voices kept together in one archive are offered too",
+    async () => {
+      const hub = await start()
+      const archive = path.join(hub.root, "kokoro", "voices-v1.0.bin")
+      const pack = `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as file:
+    [file.writestr(name + ".npy", "") for name in ("bf_emma", "zf_xiaobei")]`
+      expect(await Bun.spawn(["python3", "-c", pack, archive]).exited).toBe(0)
+      const info = (await (await hub.call("GET", "/voice")).json()) as VoiceInfo
+      expect(info.voices.map((voice) => voice.id)).toEqual(["af_heart", "bf_emma", "bm_george", "hf_alpha"])
+    },
+  )
+
   test("a recording sent from the browser is transcribed as it is when the engine can read it", async () => {
     const hub = await start()
     const response = await hub.call("POST", "/voice/transcribe?name=dictation.wav", "RIFF....")

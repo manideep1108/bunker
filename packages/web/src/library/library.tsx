@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, onMount, Show } from "solid-js"
 import type { Benchmark, ModelSettings, Preset } from "@/hub/client"
 import { needNowBytes, useHub, type LocalModel } from "@/hub/store"
 import { bytes, describeError, memory, speed, tokens } from "@/lib/format"
+import { isMac } from "@/lib/machine"
 import { FitBadge } from "@/session/model-picker"
 import { Icon } from "@/shell/icons"
 import { Discover } from "./discover"
@@ -24,6 +25,7 @@ const roleLabel: Record<LocalModel["role"], string> = {
 
 const engineLabel: Record<LocalModel["engine"], string> = {
   omlx: "MLX",
+  speech: "Speech",
   llamacpp: "llama.cpp",
   mflux: "MFLUX",
   fake: "Scripted",
@@ -68,7 +70,7 @@ export function LibraryPane(props: { onToggleSidebar: () => void }) {
       </header>
       <div class="bk-page">
         <div class="bk-page-inner">
-          <section class="bk-stats" aria-label="This Mac">
+          <section class="bk-stats" aria-label="This computer">
             <div class="bk-stat">
               <span class="bk-stat-label">Memory for models</span>
               <span class="bk-stat-value">{memory(hub.status.modelBudgetBytes)}</span>
@@ -103,7 +105,7 @@ export function LibraryPane(props: { onToggleSidebar: () => void }) {
 
           <div class="bk-tabs" role="tablist" aria-label="Models">
             <button type="button" role="tab" aria-selected={tab() === "installed"} onClick={() => setTab("installed")}>
-              On this Mac
+              On this computer
               <span class="bk-tab-count">{hub.models().length}</span>
             </button>
             <button type="button" role="tab" aria-selected={tab() === "discover"} onClick={() => setTab("discover")}>
@@ -133,7 +135,7 @@ export function LibraryPane(props: { onToggleSidebar: () => void }) {
               <Show when={crowdedCount() > 0}>
                 <p class="bk-card-warn bk-gap">
                   <Icon name="warning" size={13} />
-                  Other apps are using {memory(hub.sample().usedBytes - loadedBytes())} of this Mac's{" "}
+                  Other apps are using {memory(hub.sample().usedBytes - loadedBytes())} of this computer's{" "}
                   {memory(hub.status.system.memoryBytes, 0)} right now. Larger models will run slower until some are
                   closed.
                 </p>
@@ -158,7 +160,9 @@ export function LibraryPane(props: { onToggleSidebar: () => void }) {
                 </For>
               </div>
             </section>
-            <VoiceSection />
+            <Show when={isMac(hub.status.system)}>
+              <VoiceSection />
+            </Show>
           </Show>
         </div>
       </div>
@@ -245,7 +249,7 @@ function ModelCard(props: { model: LocalModel; guard: (work: Promise<unknown>) =
           </Show>
           <Show when={speed(model().speed?.tokensPerSecond)}>
             {(value) => (
-              <span class="bk-badge" title="Speed of the last reply on this Mac">
+              <span class="bk-badge" title="Speed of the last reply on this computer">
                 <Icon name="bolt" size={12} /> {value()}
               </span>
             )}
@@ -294,7 +298,7 @@ function ModelCard(props: { model: LocalModel; guard: (work: Promise<unknown>) =
             type="button"
             class="bk-icon-button"
             aria-label={`Delete ${model().name}`}
-            title="Delete from this Mac"
+            title="Delete from this computer"
             disabled={pending()}
             onClick={() => setConfirming(true)}
           >
@@ -514,10 +518,10 @@ function Measure(props: {
     )
   }
   return (
-    <section class="bk-measure" aria-label="Speed on this Mac">
+    <section class="bk-measure" aria-label="Speed on this computer">
       <div class="bk-measure-head">
         <div>
-          <strong>Speed on this Mac</strong>
+          <strong>Speed on this computer</strong>
           <Show when={props.result} fallback={<span class="bk-faint"> · not measured yet</span>}>
             {(result) => (
               <span class="bk-faint">
@@ -587,7 +591,7 @@ function Measure(props: {
                         <Show when={level.peakSwapBytes > 256 * 1024 * 1024}>
                           <span
                             class="bk-measure-swap"
-                            title="The Mac moved memory to disk during this step, which slows everything"
+                            title="The computer moved memory to disk during this step, which slows everything"
                           >
                             {" "}
                             + {memory(level.peakSwapBytes)} swapped
@@ -609,9 +613,10 @@ function Measure(props: {
                 )}
               </Show>
               <Show when={result().thermal === "throttled"}>
-                The Mac was hot and slowing itself down ({result().speedLimit}% speed); a cool Mac will be faster.{" "}
+                The computer was hot and slowing itself down ({result().speedLimit}% speed); it will be faster when
+                cool.{" "}
               </Show>
-              Memory used is the whole Mac's, other apps included.
+              Memory used is the whole computer's, other apps included.
             </p>
           </Show>
         )}

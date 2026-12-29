@@ -39,6 +39,10 @@ Also built in:
 - **A Mac app.** `bin/bunker app` builds Bunker.app: a window of its own and a menu-bar item with Start, Stop and Open at Login.
 - **Phone access.** Other devices on your Wi-Fi reach Bunker over HTTPS, signed in by scanning a code.
 
+## On Windows with an NVIDIA card
+
+This fork also runs on Windows 11 with an NVIDIA graphics card, in a small Linux system of its own (WSL). The rest of this page describes the Mac; [windows/README.md](windows/README.md) says how to set it up and use it on Windows, and what is different there.
+
 ## What you need
 
 - A Mac with Apple silicon. Bunker was built and tested on a MacBook Air M5 with 16 GB of memory, on macOS 26.

@@ -60,7 +60,7 @@ export const panes: readonly PaneInfo[] = [
     id: "settings",
     label: "Settings",
     icon: "settings",
-    summary: "Appearance, privacy and this Mac.",
+    summary: "Appearance, privacy and this computer.",
     group: "manage",
   },
 ]

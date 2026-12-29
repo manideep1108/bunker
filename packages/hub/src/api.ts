@@ -119,7 +119,7 @@ export type LocalModel = {
   readonly name: string
   readonly format: ModelFormat
   /** Which engine runs it; `none` when nothing here can. */
-  readonly engine: "omlx" | "llamacpp" | "mflux" | "fake" | "none"
+  readonly engine: "omlx" | "llamacpp" | "mflux" | "speech" | "fake" | "none"
   readonly role: ModelRole
   /** Set for models trained for one job: "browser" for models that operate web pages from screenshots. */
   readonly purpose?: "browser"

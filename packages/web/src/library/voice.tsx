@@ -61,8 +61,8 @@ export function VoiceSection() {
       </div>
       <p class="bk-setting-lead">
         Teach a copy of a small model to write the way you do, from a folder of your own writing: letters, notes or
-        posts as plain text or Markdown, at least {info()?.fewest ?? 20} passages. Nothing leaves this Mac. It takes
-        about 5 to 20 minutes, and no other model can run meanwhile.
+        posts as plain text or Markdown, at least {info()?.fewest ?? 20} passages. Nothing leaves this computer. It
+        takes about 5 to 20 minutes, and no other model can run meanwhile.
       </p>
       <Show
         when={info()?.ready ?? true}

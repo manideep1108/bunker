@@ -11,7 +11,7 @@ import path from "node:path"
 import type { CatalogEntry, HubEvent, ModelFormat, RemoteRepo, RemoteVariant, SearchResult } from "./api"
 import type { Db } from "./db"
 import type { Home } from "./home"
-import { catalog } from "./catalog"
+import { cardCatalog, catalog } from "./catalog"
 import { HttpError, invalid, type createRouter } from "./router"
 
 /** Publishers whose uploads are shown without a caution: the conversion groups and the model authors. */
@@ -47,6 +47,8 @@ export type LibraryOptions = {
   readonly home: Home
   readonly db: Db
   readonly machine: Machine
+  /** Models run on an NVIDIA card, by llama.cpp: only GGUF models are looked for. */
+  readonly card?: boolean
   readonly reserveBytes: number
   readonly emit: (event: HubEvent) => void
   readonly router: ReturnType<typeof createRouter>
@@ -151,7 +153,10 @@ export function createLibrary(options: LibraryOptions) {
 
   router.get("/library/catalog", async (): Promise<CatalogEntry[]> => {
     const installed = await store.list()
-    return catalog.map((entry) => ({ ...entry, installed: installed.some((item) => item.repo === entry.repo) }))
+    return (options.card ? cardCatalog : catalog).map((entry) => ({
+      ...entry,
+      installed: installed.some((item) => item.repo === entry.repo),
+    }))
   })
 
   router.get("/library/search", async ({ url }): Promise<SearchResult[]> => {
@@ -160,7 +165,7 @@ export function createLibrary(options: LibraryOptions) {
     if (!query) return []
     const wanted = url.searchParams.get("format") ?? "all"
     const sort = url.searchParams.get("sort") === "recent" ? "lastModified" : "downloads"
-    const filters = wanted === "mlx" || wanted === "gguf" ? [wanted] : ["mlx", "gguf"]
+    const filters = options.card ? ["gguf"] : wanted === "mlx" || wanted === "gguf" ? [wanted] : ["mlx", "gguf"]
     const found = await remote(Promise.all(filters.map((filter) => hf.search({ query, filter, limit: 24, sort }))))
     const installed = await store.list()
     const unique = [...new Map(found.flat().map((repo) => [repo.id, repo])).values()]

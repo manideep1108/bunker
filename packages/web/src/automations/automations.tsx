@@ -504,7 +504,7 @@ export function AutomationsPane(props: { onToggleSidebar: () => void }) {
           </Show>
 
           <Show when={info()}>
-            {(value) => <p class="bk-faint bk-auto-zone">Times are in this Mac's time zone, {value().zone}.</p>}
+            {(value) => <p class="bk-faint bk-auto-zone">Times are in this computer's time zone, {value().zone}.</p>}
           </Show>
         </div>
       </div>

@@ -12,8 +12,7 @@ export const SHORT: Readonly<Record<string, string>> = {
   read: "Read a file, or list a folder. Each line comes back as `<number>: <text>`; the number is not part of the file. Use offset and limit for long files.",
   edit: "Replace text in a file. oldString must be copied exactly from the file as it is now, without the line-number prefix, and must match one place only: add a neighbouring line if it matches more. Set replaceAll to change every match.",
   write: "Create a file with the given content, or replace a whole file. To change part of an existing file, use edit.",
-  shell:
-    "Run one shell command (zsh on macOS) and get its output and exit code. Use workdir to choose the folder; do not use cd.",
+  shell: `Run one shell command (${process.platform === "darwin" ? "zsh on macOS" : "bash on Linux"}) and get its output and exit code. Use workdir to choose the folder; do not use cd.`,
   glob: "Find files by name pattern, such as **/*.py.",
   grep: "Search inside files with a regular expression. Returns the matching lines with file and line number.",
   webfetch: "Fetch a web page and return its text.",

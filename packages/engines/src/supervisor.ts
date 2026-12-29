@@ -208,7 +208,9 @@ export function createSupervisor(options: SupervisorOptions) {
   async function switchTo(id: string): Promise<Loaded> {
     const model = await options.resolve(id)
     if (!model) throw new EngineError(`The model "${id}" is not installed.`, "unknown_model")
-    const driver = options.drivers.find((candidate) => candidate.formats.includes(model.format) && !candidate.helpersOnly)
+    const driver = options.drivers.find(
+      (candidate) => candidate.formats.includes(model.format) && !candidate.helpersOnly,
+    )
     if (!driver) throw new EngineError(`No engine can run ${model.format} models.`, "no_engine")
     const shape = await options.shape(model)
     const current = state.loaded

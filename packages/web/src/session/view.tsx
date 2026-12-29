@@ -43,7 +43,7 @@ const starters: Record<SessionPane, readonly string[]> = {
     "Suggest three small cleanups, do not change anything yet",
   ],
   maintain: [
-    "Which models are installed, and is there a newer Qwen that fits this Mac?",
+    "Which models are installed, and is there a newer Qwen that fits this computer?",
     "Find a small model that is good at coding and tell me its exact name",
     "Add the model you just found to Bunker's own picks",
     "Change the Chat start screen heading to say hello",
@@ -453,7 +453,7 @@ export function SessionView(props: { onToggleSidebar: () => void }) {
               <div class="bk-start">
                 <div class="bk-start-inner">
                   <h2>{headings[pane()]}</h2>
-                  <p>{paneInfo(pane()).summary} Everything runs on this Mac.</p>
+                  <p>{paneInfo(pane()).summary} Everything runs on this computer.</p>
                   <div class="bk-starters">
                     <For each={starters[pane()]}>
                       {(text) => (

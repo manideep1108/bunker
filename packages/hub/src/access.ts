@@ -17,6 +17,7 @@ import { setupHandler } from "./door-page"
 import type { Home } from "./home"
 import { invalid, type createRouter } from "./router"
 import { restartLater } from "./tools/self"
+import { hiddenByWsl } from "./wsl"
 
 export const SHORTEST_PASSWORD = 8
 
@@ -40,6 +41,8 @@ export function createAccess(options: {
   readonly restart?: (script: string) => void
   readonly certificates?: typeof ensureCertificates
   readonly door?: typeof openDoor
+  /** Whether other devices could not reach this computer at all, for tests. */
+  readonly hidden?: () => Promise<boolean>
   /** Shows a file in the Finder. */
   readonly reveal?: (file: string) => void
 }) {
@@ -102,7 +105,7 @@ export function createAccess(options: {
         const name = await localName()
         const made = await (options.certificates ?? ensureCertificates)({
           folder: path.join(options.home.state, "tls"),
-          label: `Bunker on ${state.title ?? "this Mac"}`,
+          label: `Bunker on ${state.title ?? "this computer"}`,
           names: name ? [name] : [],
           addresses: addresses(),
         })
@@ -159,6 +162,10 @@ export function createAccess(options: {
   options.router.put("/settings/access", async ({ body }) => {
     const input = await body<{ lan?: unknown }>()
     if (typeof input.lan !== "boolean") invalid("lan must be true or false.")
+    if (input.lan && (await (options.hidden ?? hiddenByWsl)()))
+      return invalid(
+        "Bunker runs inside Windows' own Linux system (WSL) here, which other devices on your network cannot reach. It works in any browser on this computer.",
+      )
     if (!input.lan) await rm(file, { force: true })
     if (input.lan) {
       await writeFile(file, "lan\n")
@@ -181,7 +188,7 @@ export function createAccess(options: {
       door !== undefined &&
       made !== undefined &&
       (mine([...made.names, ...made.addresses], "https:", door.port) || mine(made.addresses, "http:", door.setupPort))
-    if (!drawable) return invalid("Only a link to this Mac on the home network can be drawn.")
+    if (!drawable) return invalid("Only a link to this computer on the home network can be drawn.")
     return { svg: renderSVG(text, { border: 2 }) }
   })
 
@@ -230,6 +237,7 @@ export function createAccess(options: {
 
 /** The name macOS announces this Mac under on the local network. */
 async function scutilName() {
+  if (!existsSync("/usr/sbin/scutil")) return undefined
   const child = Bun.spawn(["/usr/sbin/scutil", "--get", "LocalHostName"], { stdout: "pipe", stderr: "ignore" })
   const [code, text] = await Promise.all([child.exited, new Response(child.stdout).text()])
   return code === 0 && /^[A-Za-z0-9-]+$/.test(text.trim()) ? text.trim() : undefined

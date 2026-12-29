@@ -170,6 +170,34 @@ describe("inspect", () => {
     await rm(folder, { recursive: true })
   })
 
+  test("a Qwen3.5 file: only every fourth layer keeps the conversation", async () => {
+    const folder = await temp()
+    const file = path.join(folder, "model.gguf")
+    // The numbers of Qwen3.5 9B.
+    await writeFile(
+      file,
+      gguf([
+        ["general.architecture", "string", "qwen35"],
+        ["qwen35.block_count", "u32", 32],
+        ["qwen35.embedding_length", "u32", 4096],
+        ["qwen35.attention.head_count", "u32", 16],
+        ["qwen35.attention.head_count_kv", "u32", 4],
+        ["qwen35.attention.key_length", "u32", 256],
+        ["qwen35.attention.value_length", "u32", 256],
+        ["qwen35.ssm.state_size", "u32", 128],
+        ["qwen35.ssm.inner_size", "u32", 4096],
+        ["qwen35.full_attention_interval", "u32", 4],
+      ]),
+    )
+    // llama.cpp's own log for this model at 16-bit: 2,048 MiB for 65,536 tokens in 8 layers, and 48 MiB of state in
+    // the others. Two bytes a number.
+    expect((await inspectGguf(file)).cache).toEqual({
+      perToken: (2048 * 1024 ** 2) / 65536 / 2,
+      fixed: (48 * 1024 ** 2) / 2,
+    })
+    await rm(folder, { recursive: true })
+  })
+
   test("a Gemma folder for MLX: the same split, from layer types or from every-Nth", async () => {
     const folder = await temp()
     const write = (config: Record<string, unknown>) =>

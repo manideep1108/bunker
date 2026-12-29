@@ -94,7 +94,7 @@ describe("web rules for agents", () => {
     expect(bunkerAgents("off").chat.system).not.toContain("bunker_research")
   })
 
-  test("the calendar and reminders are read on this Mac, so the web setting does not close them", () => {
+  test("the calendar and reminders are read on this computer, so the web setting does not close them", () => {
     const agents = bunkerAgents("off")
     expect(effect(agents.chat.permissions, "bunker_agenda")).toBe("allow")
     expect(effect(agents.work.permissions, "bunker_agenda")).toBe("allow")

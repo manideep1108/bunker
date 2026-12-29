@@ -16,11 +16,13 @@ import {
 } from "@bunker/images"
 import type { createStore } from "@bunker/library/store"
 import type { Supervisor } from "@bunker/engines/supervisor"
+import { existsSync } from "node:fs"
 import { mkdir } from "node:fs/promises"
 import path from "node:path"
 import type { HubEvent, ImagesInfo } from "./api"
 import type { Home } from "./home"
 import { HttpError, invalid, type createRouter } from "./router"
+import { smallPicture } from "./small-picture"
 import type { HubTool } from "./tools/server"
 
 export type ImagesOptions = {
@@ -57,13 +59,20 @@ const IDLE_MS = 5 * 60_000
  */
 const CACHE_GB = 1
 
+const CARD_NOTE = "Larger pictures show more detail and take longer."
+const SDCPP_WORKER = path.join(import.meta.dir, "../../images/worker/worker_sdcpp.py")
+
 export function createImagesRoutes(options: ImagesOptions) {
   const wanted = { model: false }
-  const python = options.python ?? path.join(options.home.tools, "mflux", "bin", "python")
+  // With an NVIDIA card, stable-diffusion.cpp makes the pictures instead of mflux, behind the same worker commands.
+  const server = path.join(options.home.tools, "sd.cpp", "sd-server")
+  const nvidia = options.python === undefined && existsSync(server)
+  const python = options.python ?? path.join(options.home.tools, nvidia ? "sd.cpp" : "mflux", "bin", "python")
   const images = createImages({
     home: options.home.root,
     python,
-    worker: options.worker,
+    worker: options.worker ?? (nvidia ? SDCPP_WORKER : undefined),
+    env: nvidia ? { BUNKER_SD_SERVER: server } : undefined,
     cacheLimitGb: CACHE_GB,
     emit: (event: ImagesEvent) => options.emit({ type: "images.updated", event }),
     // The claim is held for as long as the worker lives; the supervisor's job ends when it is released.
@@ -119,7 +128,8 @@ export function createImagesRoutes(options: ImagesOptions) {
       ready: await Bun.file(python).exists(),
       state: images.state(),
       models: await installed(),
-      presets: images.presets,
+      // The times in the notes were measured on a Mac.
+      presets: nvidia ? images.presets.map((item) => ({ ...item, measured: false, note: CARD_NOTE })) : images.presets,
       defaultPreset,
       limits: LIMITS,
       jobs: images.jobs.list(),
@@ -132,31 +142,13 @@ export function createImagesRoutes(options: ImagesOptions) {
     return record
   }
 
-  /** A small JPEG of a picture for the gallery grid, made once with the Mac's own image tool. */
+  /** A small JPEG of a picture for the gallery grid, made once. */
   async function thumbnail(record: ImageRecord) {
     const file = path.join(thumbs, `${record.id}.jpg`)
     if (await Bun.file(file).exists()) return file
-    // Without the tool the full picture is sent instead.
-    if (!Bun.which("sips")) return record.path
     await mkdir(thumbs, { recursive: true })
-    const made = Bun.spawn(
-      [
-        "sips",
-        "-Z",
-        String(THUMB_SIDE),
-        "-s",
-        "format",
-        "jpeg",
-        "-s",
-        "formatOptions",
-        "80",
-        record.path,
-        "--out",
-        file,
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    )
-    return (await made.exited) === 0 ? file : record.path
+    // Without a tool to make it the full picture is sent instead.
+    return (await smallPicture(record.path, file, THUMB_SIDE, 80)) ? file : record.path
   }
 
   const send = (file: string) =>

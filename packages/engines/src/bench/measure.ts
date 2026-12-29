@@ -20,6 +20,8 @@ export interface BenchOptions {
   /** Approximate size of the long prompt, in tokens, used to measure prompt processing. */
   readonly longPromptTokens: number
   readonly sampleIntervalMs: number
+  /** Reads the memory in use, when the caller knows better than macOS's own tools: a graphics card has its own. */
+  readonly memory?: () => Promise<Pick<MemorySample, "usedGB" | "swapUsedGB">>
   /** Called before each step with its number, the count of steps and what it measures. */
   readonly onProgress?: (step: number, steps: number, label: string) => void
   /** Stops the run: requests in flight are dropped and the report covers what finished. */
@@ -238,13 +240,17 @@ function parse(data: string): ChatChunk | undefined {
   }
 }
 
-async function withSampling<T>(intervalMs: number, work: () => Promise<T>) {
+async function withSampling<T>(
+  intervalMs: number,
+  memory: NonNullable<BenchOptions["memory"]>,
+  work: () => Promise<T>,
+) {
   let peakUsedGB = 0
   let peakSwapGB = 0
   let running = true
   const sampler = (async () => {
     while (running) {
-      const sample = await sampleMemory()
+      const sample = await memory()
       peakUsedGB = Math.max(peakUsedGB, sample.usedGB)
       peakSwapGB = Math.max(peakSwapGB, sample.swapUsedGB)
       await Bun.sleep(intervalMs)
@@ -270,14 +276,15 @@ export async function runBench(target: BenchTarget, overrides: Partial<BenchOpti
   // One short request first so model load time is not charged to the first level.
   options.onProgress?.(1, steps, "Loading the model")
   await streamOnce(target, "Say ready.", 8, options.signal)
-  const baseline = await sampleMemory()
+  const memory = options.memory ?? sampleMemory
+  const baseline = { pressure: "unknown" as const, ...(await memory()) }
 
   const levels: Array<LevelResult> = []
   for (const [index, concurrency] of options.concurrency.entries()) {
     if (options.signal?.aborted) break
     options.onProgress?.(index + 2, steps, concurrency === 1 ? "One request" : `${concurrency} requests at once`)
     const began = performance.now()
-    const sampled = await withSampling(options.sampleIntervalMs, () =>
+    const sampled = await withSampling(options.sampleIntervalMs, memory, () =>
       Promise.all(
         Array.from({ length: concurrency }, (_, index) =>
           streamOnce(target, shortPrompt(index), options.maxTokens, options.signal),

@@ -8,6 +8,7 @@ import type { AccessInfo } from "@bunker/hub/api"
 import { createSignal, For, onCleanup, Show } from "solid-js"
 import { useHub } from "@/hub/store"
 import { describeError } from "@/lib/format"
+import { isMac } from "@/lib/machine"
 import { useClient } from "@/server/client"
 
 type Shown =
@@ -50,7 +51,7 @@ export function DevicesSection() {
   async function trust() {
     const door = secure()
     const address = door?.addresses[0]
-    if (!door || !address) throw new Error("This Mac is not on a home network right now.")
+    if (!door || !address) throw new Error("This computer is not on a home network right now.")
     const link = `http://${address}:${door.setupPort}/`
     setShown({ kind: "trust", link, svg: (await draw(link)).svg })
   }
@@ -87,8 +88,8 @@ export function DevicesSection() {
           <span class="bk-setting-name">Open Bunker from devices on this Wi-Fi</span>
           <span class="bk-setting-help">
             A phone or tablet on the same network can then use Bunker in its browser. The connection is encrypted, and a
-            device also needs a pairing code from here or your Bunker password. The Mac may ask once whether to accept
-            incoming connections: allow it.
+            device also needs a pairing code from here or your Bunker password. The computer may ask once whether to
+            accept incoming connections: allow it.
           </span>
         </div>
         <input
@@ -108,9 +109,9 @@ export function DevicesSection() {
           <>
             <div class="bk-setting">
               <div>
-                <span class="bk-setting-name">1. Make the device trust this Mac</span>
+                <span class="bk-setting-name">1. Make the device trust this computer</span>
                 <span class="bk-setting-help">
-                  <Show when={door().addresses.length > 0} fallback="This Mac is not on a home network right now.">
+                  <Show when={door().addresses.length > 0} fallback="This computer is not on a home network right now.">
                     Once per device. The code opens a page on the device with Bunker's certificate and the steps to
                     install it. Until that is done, the device's browser warns that the connection is not private.
                   </Show>
@@ -141,15 +142,18 @@ export function DevicesSection() {
                     </p>
                     <p class="bk-device-link">{door().fingerprint}</p>
                     <p class="bk-faint">
-                      It can only vouch for this Mac on your home network, never for a site on the internet. To send the
-                      file yourself instead, for example by AirDrop:{" "}
-                      <button
-                        type="button"
-                        class="bk-link"
-                        onClick={() => attempt(hub.api.post("/settings/access/reveal"))}
-                      >
-                        show it in the Finder
-                      </button>
+                      It can only vouch for this computer on your home network, never for a site on the internet.
+                      <Show when={isMac(hub.status.system)}>
+                        {" "}
+                        To send the file yourself instead, for example by AirDrop:{" "}
+                        <button
+                          type="button"
+                          class="bk-link"
+                          onClick={() => attempt(hub.api.post("/settings/access/reveal"))}
+                        >
+                          show it in the Finder
+                        </button>
+                      </Show>
                     </p>
                     <button type="button" class="bk-link" onClick={() => setShown(undefined)}>
                       Hide the code
@@ -162,7 +166,7 @@ export function DevicesSection() {
               <div>
                 <span class="bk-setting-name">2. Pair the device</span>
                 <span class="bk-setting-help">
-                  <Show when={hosts().length > 0} fallback="This Mac is not on a home network right now.">
+                  <Show when={hosts().length > 0} fallback="This computer is not on a home network right now.">
                     Shows a code to scan with the device's camera. It signs that device in, works once, and for five
                     minutes.
                   </Show>
@@ -194,7 +198,7 @@ export function DevicesSection() {
                           {(address) => (
                             <>
                               {" "}
-                              If the device cannot find this Mac by name:{" "}
+                              If the device cannot find this computer by name:{" "}
                               <button type="button" class="bk-link" onClick={() => attempt(pair(address))}>
                                 use {address} instead
                               </button>

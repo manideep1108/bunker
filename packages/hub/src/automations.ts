@@ -428,7 +428,7 @@ export function createAutomations(options: AutomationsOptions) {
   const tool: HubTool = {
     name: "remind",
     description:
-      "Set a reminder for the user: at that time it appears as a notification on the Mac and in the Inbox. Also lists and cancels reminders.",
+      "Set a reminder for the user: at that time it appears as a notification on the computer and in the Inbox. Also lists and cancels reminders.",
     parameters: {
       type: "object",
       properties: {

@@ -194,7 +194,7 @@ describe("pictures from web pages", () => {
     expect(await web.find("item", 3)).toEqual([])
   })
 
-  test("never opens an address on this Mac or the home network, directly or through a redirect", async () => {
+  test("never opens an address on this computer or the home network, directly or through a redirect", async () => {
     const { web, asked } = start({
       results: [
         "http://plain-site.com/page",

@@ -61,6 +61,8 @@ export type HubOptions = {
   readonly personal?: { readonly train?: Trainer; readonly merge?: Merger }
   /** How often live system readings are published while someone is listening. */
   readonly sampleEveryMs?: number
+  /** Whether to look only for models an NVIDIA card runs. Read from the machine when not given; for tests. */
+  readonly card?: boolean
   /** Add the scripted fake engine. Also switched on by BUNKER_FAKE_ENGINE=1. */
   readonly fake?: boolean
   /** A different Hugging Face address and fetch, for tests. */
@@ -111,7 +113,7 @@ export async function createHub(options: HubOptions = {}) {
       const name = (await models.list()).find((model) => model.id === loaded.id)?.name ?? "The model"
       return notify({
         level: "info",
-        message: `${name} was unloaded because the Mac ran short of memory. It loads again with your next message.`,
+        message: `${name} was unloaded because the computer ran short of memory. It loads again with your next message.`,
         at: Date.now(),
       })
     }
@@ -119,7 +121,7 @@ export async function createHub(options: HubOptions = {}) {
       return notify({
         level: "warn",
         message:
-          "The Mac is short of memory, so replies are slow. Closing other apps helps, and so does a smaller model or a shorter context in Models.",
+          "The computer is short of memory, so replies are slow. Closing other apps helps, and so does a smaller model or a shorter context in Models.",
         at: Date.now(),
       })
     if (next.action.type === "clear") return notify(undefined)
@@ -206,6 +208,7 @@ export async function createHub(options: HubOptions = {}) {
     db,
     offline: privacy.offline,
     machine: target,
+    card: options.card ?? system.gpu !== undefined,
     reserveBytes,
     emit: events.emit,
     router,

@@ -215,7 +215,8 @@ describe.skipIf(process.platform !== "linux" || !existsSync(ShellSandbox.BWRAP))
     const at = await place()
     const options = { roots: [at.folder], policy: policy({ network: "local" }), cwd: at.folder }
     const began = Date.now()
-    expect((await run("exec 3<>/dev/tcp/192.0.2.1/80", { ...options })).code).not.toBe(0)
+    // 7 is curl's "could not connect"; waiting for an answer that never comes would be 28.
+    expect((await run("curl -s -m 5 http://192.0.2.1/", options)).code).toBe(7)
     expect((await run("tail -n +3 /proc/net/dev | grep -v lo:", options)).out).toBe("")
     expect(Date.now() - began).toBeLessThan(2000)
   })

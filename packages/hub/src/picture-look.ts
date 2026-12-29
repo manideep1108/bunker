@@ -10,6 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import type { CompleteCall } from "./complete"
+import { smallPicture } from "./small-picture"
 
 /** What the model said about one picture. */
 export type Seen = {
@@ -86,15 +87,10 @@ const MIME: Record<string, string> = {
   ".gif": "image/gif",
 }
 
-/** A small JPEG of a picture, made with the Mac's own image tool. */
+/** A small JPEG of a picture. */
 async function shrunk(file: string, folder: string, index: number) {
   const small = path.join(folder, `${index}.jpg`)
-  if (!Bun.which("sips")) return undefined
-  const made = Bun.spawn(
-    ["sips", "-Z", String(SIDE), "-s", "format", "jpeg", "-s", "formatOptions", "70", file, "--out", small],
-    { stdout: "ignore", stderr: "ignore" },
-  )
-  if ((await made.exited.catch(() => 1)) !== 0) return undefined
+  if (!(await smallPicture(file, small, SIDE, 70))) return undefined
   return { mime: "image/jpeg", data: new Uint8Array(await Bun.file(small).arrayBuffer()) }
 }
 

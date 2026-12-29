@@ -4,7 +4,7 @@
 import { createFakeDriver } from "@bunker/engines/fake/driver"
 import { startGateway, type Usage } from "@bunker/engines/gateway"
 import { createLlamaCpp, llamaBinary } from "@bunker/engines/llamacpp"
-import { createLlamaHelpers } from "@bunker/engines/llamacpp-helpers"
+import { createHelpers, llamaHelper, speechHelper } from "@bunker/engines/helpers"
 import { createOmlx, omlxBinary } from "@bunker/engines/omlx"
 import { createSupervisor } from "@bunker/engines/supervisor"
 import { OFF, ON, prepare as prepareRequest, type Mode, type PolicyNote } from "@bunker/smallmodel"
@@ -17,7 +17,7 @@ import { serverName, type ToolServer } from "./tools/server"
 import type { EngineCache, EngineSettings, EnginesInfo, HubEvent, LocalModel, WebAccess } from "./api"
 import type { Db } from "./db"
 import type { Home } from "./home"
-import type { Models } from "./models"
+import type { AvailableEngines, Models } from "./models"
 import { HttpError, invalid, notFound, type createRouter } from "./router"
 
 /** Disk the MLX engine may fill with the start of recent conversations. */
@@ -66,12 +66,14 @@ export type EnginesOptions = {
   readonly fake?: boolean
 }
 
-/** Engines present on this machine, by the model format each runs. */
-export function availableEngines(
-  home: Home,
-  fake = false,
-): Partial<Record<LocalModel["format"], LocalModel["engine"]>> {
+/** The speech server's Python, and the server itself, which comes with Bunker. */
+const speechPython = (home: Home) => path.join(home.tools, "speech", "bin", "python")
+const SPEECH = path.join(import.meta.dir, "../../engines/python/speech.py")
+
+/** Engines present on this machine, by the model format each runs, and the one for speech models of no format. */
+export function availableEngines(home: Home, fake = false): AvailableEngines {
   return {
+    ...(existsSync(speechPython(home)) ? { speech: "speech" as const } : {}),
     ...(existsSync(omlxBinary(home.root)) ? { mlx: "omlx" as const } : {}),
     ...(llamaBinary(home.root) ? { gguf: "llamacpp" as const } : {}),
     ...(fake ? { other: "fake" as const } : {}),
@@ -95,7 +97,24 @@ export function createEngines(options: EnginesOptions) {
       omlx,
       createLlamaCpp({ binary: llama, card: options.card, logPath: path.join(options.home.logs, "llamacpp.log") }),
       ...(llama
-        ? [createLlamaHelpers({ binary: llama, logPath: path.join(options.home.logs, "llamacpp-helpers.log") })]
+        ? [
+            createHelpers({
+              kind: "llamacpp-helpers",
+              formats: ["gguf"],
+              command: llamaHelper(llama),
+              logPath: path.join(options.home.logs, "llamacpp-helpers.log"),
+            }),
+          ]
+        : []),
+      ...(existsSync(speechPython(options.home))
+        ? [
+            createHelpers({
+              kind: "speech",
+              formats: ["speech"],
+              command: speechHelper(speechPython(options.home), SPEECH),
+              logPath: path.join(options.home.logs, "speech.log"),
+            }),
+          ]
         : []),
       ...(fake ? [fake.driver] : []),
     ],
@@ -232,7 +251,7 @@ export function createEngines(options: EnginesOptions) {
       share: "disabled",
       providers: {
         [providerID]: {
-          name: "On this Mac",
+          name: "On this computer",
           package: "@opencode/ai/providers/openai-compatible",
           settings: { baseURL: gateway.url, apiKey: gateway.key },
           models: Object.fromEntries(

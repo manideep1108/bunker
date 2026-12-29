@@ -193,7 +193,7 @@ registerCodeEmbed("pictures", ({ source, element, reveal }) => {
       .catch(() => {
         const gone = document.createElement("div")
         gone.className = "bk-chat-picture-gone"
-        gone.textContent = "This picture is no longer kept on this Mac."
+        gone.textContent = "This picture is no longer kept on this computer."
         frame.replaceWith(gone)
       })
   })

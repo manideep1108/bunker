@@ -17,7 +17,12 @@ export type BenchOptions = {
   readonly engines: Engines
   readonly emit: (event: HubEvent) => void
   readonly router: ReturnType<typeof createRouter>
-  readonly sample: () => Promise<{ readonly thermal: Benchmark["thermal"]; readonly speedLimit: number }>
+  readonly sample: () => Promise<{
+    readonly thermal: Benchmark["thermal"]
+    readonly speedLimit: number
+    readonly usedBytes: number
+    readonly swapUsedBytes: number
+  }>
 }
 
 const GB = 1e9
@@ -53,6 +58,10 @@ export function createBenchmarks(options: BenchOptions) {
         maxTokens: 160,
         longPromptTokens: Math.max(1000, Math.min(6000, Math.floor(model.shape.contextTokens * 0.6))),
         signal: stop.signal,
+        memory: async () => {
+          const reading = await options.sample()
+          return { usedGB: reading.usedBytes / GB, swapUsedGB: reading.swapUsedBytes / 1024 ** 3 }
+        },
         onProgress(step, steps, label) {
           state.running = { id, step, steps, label, since: state.running?.since ?? Date.now() }
           publish()

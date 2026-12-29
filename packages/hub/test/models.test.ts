@@ -18,7 +18,7 @@ describe("presets", () => {
   const byID = (facts: ModelFacts, chosen = {}) =>
     Object.fromEntries(presetsFor(facts, mac, recommended, chosen, 131072).map((preset) => [preset.id, preset]))
 
-  test("there are four, and every one fits this Mac", () => {
+  test("there are four, and every one fits this computer", () => {
     const presets = presetsFor(small, mac, recommended, {}, 131072)
     expect(presets.map((preset) => preset.id)).toEqual(["balanced", "quick", "documents", "team"])
     presets.forEach((preset) => expect(preset.plan.fit).toBe("fits"))
