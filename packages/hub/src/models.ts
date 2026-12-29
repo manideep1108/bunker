@@ -212,7 +212,7 @@ export function createModels(options: ModelsOptions) {
                 ? "vision"
                 : "chat"
               : "audio",
-      weightsBytes: installed.bytes + extraBytes,
+      weightsBytes: Math.max(0, installed.bytes - (inspected.lookupBytes ?? 0)) + extraBytes,
       // The file gives the total; only the name says how much of it works on each token.
       activeParams: role === "chat" ? namedSize(installed.repo).activeParams : undefined,
       params: inspected.params ?? (role === "chat" ? namedSize(installed.repo).params : undefined),

@@ -198,6 +198,28 @@ describe("inspect", () => {
     await rm(folder, { recursive: true })
   })
 
+  test("a Qwen4 file: the table it reads from the disk is counted apart", async () => {
+    const folder = await temp()
+    const file = path.join(folder, "model.gguf")
+    const write = (rows: number[]) =>
+      writeFile(
+        file,
+        gguf([
+          ["general.architecture", "string", "qwen4exp"],
+          ["qwen4exp.block_count", "u32", 41],
+          ["qwen4exp.embedding_length_per_layer_input", "u32", 128],
+          ["qwen4exp.ple.head_vocab_sizes", "u32s", rows],
+        ]),
+      )
+    // Qwen4 35B: 16 heads of ten million rows. Unsloth's file with nothing but this table is 11.52 GB.
+    await write(Array.from({ length: 16 }, () => 10_000_200))
+    expect((await inspectGguf(file)).lookupBytes! / 1e9).toBeCloseTo(11.52, 2)
+    // llama.cpp keeps a table under 4 GiB in memory, so it counts like any other weights.
+    await write([10_000_200])
+    expect((await inspectGguf(file)).lookupBytes).toBeUndefined()
+    await rm(folder, { recursive: true })
+  })
+
   test("a Gemma folder for MLX: the same split, from layer types or from every-Nth", async () => {
     const folder = await temp()
     const write = (config: Record<string, unknown>) =>

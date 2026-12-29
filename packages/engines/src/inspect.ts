@@ -23,6 +23,8 @@ export type Inspected = {
    * and what the windowed layers hold whatever the length. Overrides layers, kvHeads and headDim.
    */
   readonly cache?: LayeredCache
+  /** Bytes of the file that are read from the disk while the model works, and so are never in memory. */
+  readonly lookupBytes?: number
   readonly params?: number
   readonly vision: boolean
   readonly audio: boolean
@@ -281,9 +283,15 @@ export async function inspectGguf(file: string, mmproj?: string): Promise<Inspec
           fixed: (layers - full) * (field("ssm.inner_size") ?? 0) * (field("ssm.state_size") ?? 0) * 2,
         }
       : undefined
+  // Qwen4 looks word groups up in a table that llama.cpp reads from the disk as it goes, so it takes no memory. The
+  // file says how many rows there are, not how large it is: it is counted at 4 bits a number (18 bytes for 32), the
+  // least it comes at, so a larger one makes the model look too big and never too small.
+  const rows = each("ple.head_vocab_sizes")?.reduce<number>((sum, value) => sum + (number(value) ?? 0), 0) ?? 0
+  const lookupBytes = (rows * (field("embedding_length_per_layer_input") ?? 0) * 18) / 32
   return {
     architecture,
     name: text(meta.get("general.name")),
+    ...(lookupBytes > 4 * 1024 ** 3 ? { lookupBytes } : {}),
     contextMax: field("context_length"),
     layers,
     heads,
