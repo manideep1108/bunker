@@ -37,9 +37,10 @@ const GROUPING: JsonSchema = {
 
 const ballotSchema = (options: readonly string[]): JsonSchema => ({
   type: "object",
+  // The engine writes these in this order. With the answer first, a model picks one before it has worked it out.
   properties: {
-    answer: options.length > 0 ? { type: "string", enum: options } : { type: "string" },
     reason: { type: "string" },
+    answer: options.length > 0 ? { type: "string", enum: options } : { type: "string" },
     confidence: { type: "number", minimum: 0, maximum: 1 },
   },
   required: ["answer", "reason", "confidence"],
@@ -75,7 +76,8 @@ export const vote = defineTemplate<Input>({
     const options = choices(input)
     ctx.stages(options.length > 0 ? ["vote"] : ["vote", "judge"])
 
-    const maxTokens = ctx.replyTokens(200)
+    // Some models work the answer out inside the reason. A ballot that is cut off counts as no vote at all.
+    const maxTokens = ctx.replyTokens(800)
     const results = await ctx.parallel(
       Array.from({ length: input.voters }, (_, index) => index),
       (index) => {

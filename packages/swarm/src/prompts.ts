@@ -79,7 +79,7 @@ export const voterSystem = (perspective: string, closed: boolean) =>
       ? 'Pick exactly one of the options. Copy it into "answer" letter for letter.'
       : 'Put a short, direct answer in "answer".',
     "Reply with only JSON in this shape:",
-    '{"answer": "...", "reason": "one sentence", "confidence": 0.7}',
+    '{"reason": "one or two sentences", "answer": "...", "confidence": 0.7}',
     '"confidence" is a number from 0 to 1: how sure you are.',
   )
 
