@@ -6,7 +6,7 @@ import { createAnalysis } from "./analysis"
 import os from "node:os"
 import path from "node:path"
 import { adopt } from "@bunker/engines/children"
-import { budget, machine } from "@bunker/governor/fit"
+import { budget, machine, card } from "@bunker/governor/fit"
 import { initial as initialGuard, step as guardStep, type GuardState } from "@bunker/governor/guard"
 import { disk, facts, sample, type SystemSample } from "@bunker/governor/system"
 import type { ErrorBody, HubEvent, Notice, Status } from "./api"
@@ -92,7 +92,7 @@ export async function createHub(options: HubOptions = {}) {
   const left = await adopt(path.join(home.state, "engines.json"))
   if (left.length) console.log(`Stopped ${left.length} engine program(s) left running by an earlier server.`)
   const system = await facts()
-  const target = machine(system.memoryBytes)
+  const target = system.gpu ? card(system.memoryBytes) : machine(system.memoryBytes)
   const reserveBytes = options.reserveBytes ?? 20 * GiB
 
   const watch: { guard: GuardState; notice?: Notice } = { guard: initialGuard }
@@ -242,6 +242,7 @@ export async function createHub(options: HubOptions = {}) {
     // The scripted test models say nothing about how this Mac is used.
     served: (served) => (served.model.startsWith("fake/") ? undefined : usage.record(served)),
     budgetBytes: budget(target),
+    card: system.gpu !== undefined,
     fake,
     web: privacy.web,
     search: privacy.search,

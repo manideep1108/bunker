@@ -1,6 +1,7 @@
 // Driver for llama.cpp's `llama-server`. One process serves one GGUF model; loading another model restarts it.
 // That keeps every flag (context, slots, cache precision, memory locking) under Bunker's control per model.
 
+import { existsSync } from "node:fs"
 import path from "node:path"
 import { freePort, launch, tail, waitHealthy, type Managed } from "./process"
 import type { Driver, EngineState, ModelRef, RunShape } from "./types"
@@ -12,12 +13,20 @@ export type LlamaCppOptions = {
   /** Seconds to wait for a model to load before giving up. Large models read many gigabytes from disk. */
   readonly loadTimeoutMs?: number
   readonly extraArgs?: readonly string[]
+  /** The machine has a graphics card with its own memory, beside the computer's. */
+  readonly card?: boolean
+}
+
+/** Bunker's private copy, installed by `bin/bunker setup engine` on Linux; elsewhere the one on the path. */
+export function llamaBinary(home: string) {
+  const own = path.join(home, "tools", "llama.cpp", "llama-server")
+  return existsSync(own) ? own : (Bun.which("llama-server") ?? undefined)
 }
 
 const cacheTypes = { 16: "f16", 8: "q8_0", 4: "q4_0" } as const
 
 /** The command line for one model and shape. Exported so tests can check it without starting anything. */
-export function llamaArgs(input: { model: ModelRef; shape: RunShape; port: number; key: string }) {
+export function llamaArgs(input: { model: ModelRef; shape: RunShape; port: number; key: string; card?: boolean }) {
   const cache = cacheTypes[input.shape.cacheBits]
   return [
     "--model",
@@ -38,9 +47,10 @@ export function llamaArgs(input: { model: ModelRef; shape: RunShape; port: numbe
     String(input.shape.slots),
     // A model that fits goes onto the GPU whole. One that does not is mapped from the SSD and run by the CPU,
     // with nothing copied into memory: measured on this Mac as the only way that neither fails nor swaps (D39).
-    "--gpu-layers",
-    input.shape.fromDisk ? "0" : "all",
-    ...(input.shape.fromDisk ? ["--no-repack"] : []),
+    // With a card of its own memory, a model too large for it is shared out: llama.cpp puts what fits on the card
+    // and leaves the rest to the processor.
+    ...(input.card && input.shape.fromDisk ? [] : ["--gpu-layers", input.shape.fromDisk ? "0" : "all"]),
+    ...(input.shape.fromDisk && !input.card ? ["--no-repack"] : []),
     "--jinja",
     "--no-webui",
     "--metrics",
@@ -83,7 +93,7 @@ export function createLlamaCpp(options: LlamaCppOptions): Driver {
       const url = `http://127.0.0.1:${port}`
       report(`Starting llama.cpp for ${path.basename(model.path)}`)
       const child = launch({
-        command: [binary, ...llamaArgs({ model, shape, port, key }), ...(options.extraArgs ?? [])],
+        command: [binary, ...llamaArgs({ model, shape, port, key, card: options.card }), ...(options.extraArgs ?? [])],
         logPath: options.logPath,
       })
       current.process = child

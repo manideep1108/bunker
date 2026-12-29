@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { ShellSandbox } from "../../src/shell/sandbox"
@@ -158,6 +159,64 @@ describe.skipIf(process.platform !== "darwin")("a confined command", () => {
     const began = Date.now()
     const remote = await run("/usr/bin/nc -z -G 3 192.0.2.1 80", options)
     expect(remote.code).not.toBe(0)
+    expect(Date.now() - began).toBeLessThan(2000)
+  })
+})
+
+describe.skipIf(process.platform !== "linux" || !existsSync(ShellSandbox.BWRAP))("a confined command on Linux", () => {
+  test("writes in its folder and in temporary folders, and nowhere else", async () => {
+    const at = await place()
+    const options = { roots: [at.folder], policy: policy(), cwd: at.folder }
+    expect((await run("echo made > inside.txt && cat inside.txt", options)).out).toBe("made")
+    expect((await run('f="$(mktemp)" && echo ok > "$f" && cat "$f" && rm "$f"', options)).out).toBe("ok")
+    expect((await run(`echo no > ${JSON.stringify(path.join(at.elsewhere, "new.txt"))}`, options)).code).not.toBe(0)
+    expect((await run(`echo no >> ${JSON.stringify(path.join(at.elsewhere, "note.txt"))}`, options)).code).not.toBe(0)
+    expect(await readFile(path.join(at.elsewhere, "note.txt"), "utf8")).toBe("hello")
+    expect((await run(`cat ${JSON.stringify(path.join(at.elsewhere, "note.txt"))}`, options)).out).toBe("hello")
+    expect((await run("echo hi > /dev/null && echo fine", options)).out).toBe("fine")
+  })
+
+  test("extra folders from the policy are writable, and ones that do not exist are no problem", async () => {
+    const at = await place()
+    const extra = policy({ write: [at.elsewhere, path.join(at.root, "missing")] })
+    const options = { roots: [at.folder], policy: extra, cwd: at.folder }
+    expect((await run(`echo cache > ${JSON.stringify(path.join(at.elsewhere, "c"))} && echo ok`, options)).out).toBe(
+      "ok",
+    )
+  })
+
+  test("hidden folders cannot be read or written, even inside the folder it works in", async () => {
+    const at = await place()
+    const options = { roots: [at.root], policy: policy({ hidden: [at.secret] }), cwd: at.root }
+    expect((await run("cat state/key", options)).out).toBe("")
+    expect((await run("chmod 700 state; cat state/key; umount state; cat state/key", options)).out).toBe("")
+    expect((await run("echo x > state/key", options)).code).not.toBe(0)
+    expect((await run("ls state", options)).code).not.toBe(0)
+    expect(await readFile(path.join(at.secret, "key"), "utf8")).toBe("s3cret")
+    expect((await run("echo fine > elsewhere/ok.txt && cat elsewhere/ok.txt", options)).out).toBe("fine")
+  })
+
+  test("sees no process but its own, so the server's variables cannot be read from outside either", async () => {
+    const at = await place()
+    const options = { roots: [at.folder], policy: policy(), cwd: at.folder }
+    expect((await run('echo "[$OPENCODE_PASSWORD][$XDG_CONFIG_HOME][$KEEP]"', options)).out).toBe("[][][yes]")
+    expect((await run(`grep -c . /proc/${process.pid}/environ`, options)).code).not.toBe(0)
+    expect(Number((await run("ls -d /proc/[0-9]* | wc -l", options)).out)).toBeLessThan(8)
+  })
+
+  test("reaches none of the services that would start a program outside", async () => {
+    const at = await place()
+    const options = { roots: [at.folder], policy: policy(), cwd: at.folder }
+    expect((await run("ls -A /run | grep -v systemd", options)).out).toBe("")
+    expect((await run("systemd-run --user true", options)).code).not.toBe(0)
+  })
+
+  test("with the network limited, no other address is reached", async () => {
+    const at = await place()
+    const options = { roots: [at.folder], policy: policy({ network: "local" }), cwd: at.folder }
+    const began = Date.now()
+    expect((await run("exec 3<>/dev/tcp/192.0.2.1/80", { ...options })).code).not.toBe(0)
+    expect((await run("tail -n +3 /proc/net/dev | grep -v lo:", options)).out).toBe("")
     expect(Date.now() - began).toBeLessThan(2000)
   })
 })

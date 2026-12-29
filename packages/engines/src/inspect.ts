@@ -283,7 +283,12 @@ export async function inspectGguf(file: string, mmproj?: string): Promise<Inspec
     params: number(meta.get("general.parameter_count")),
     vision: mmproj !== undefined || type === "mmproj",
     audio: false,
-    kind: field("pooling_type") !== undefined && !template ? "embedding" : "chat",
+    // A reranker is built on a chat model and keeps its template, so the name decides, as for a folder.
+    kind: /rerank/i.test(path.basename(file))
+      ? "reranker"
+      : /embedding/i.test(`${architecture} ${path.basename(file)}`) || (field("pooling_type") !== undefined && !template)
+        ? "embedding"
+        : "chat",
     ...fromTemplate(template),
   }
 }

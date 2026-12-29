@@ -74,6 +74,14 @@ export function machine(memoryBytes: number): Machine {
   }
 }
 
+/**
+ * A graphics card with memory of its own. Nothing else on the computer needs room there except the desktop and
+ * whatever the browser draws with it: 1 to 3 GB on Windows with a few windows open.
+ */
+export function card(memoryBytes: number): Machine {
+  return { memoryBytes, gpuFraction: 0.92, reserveBytes: Math.min(Math.max(memoryBytes * 0.15, 1.5 * GB), 3 * GB) }
+}
+
 /** Memory a model may use: bounded by the GPU limit and by what the rest of the system needs. */
 export function budget(target: Machine) {
   return Math.min(target.memoryBytes * target.gpuFraction, target.memoryBytes - target.reserveBytes)

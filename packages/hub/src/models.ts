@@ -242,8 +242,11 @@ export function createModels(options: ModelsOptions) {
         displayName(installed.repo, inspected),
       format: installed.format,
       engine:
-        // The MLX engine also serves the small helper models: search vectors, reranking and speech.
-        role === "chat" || (role !== "image" && role !== "other" && installed.format === "mlx")
+        // The MLX engine also serves the small helper models: search vectors, reranking and speech. llama.cpp
+        // serves the first two.
+        role === "chat" ||
+        (role !== "image" && role !== "other" && installed.format === "mlx") ||
+        ((role === "embedding" || role === "reranker") && installed.format === "gguf")
           ? (options.engines[installed.format] ?? "none")
           : installed.format === "mflux"
             ? "mflux"

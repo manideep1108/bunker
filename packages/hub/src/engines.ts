@@ -3,7 +3,8 @@
 
 import { createFakeDriver } from "@bunker/engines/fake/driver"
 import { startGateway, type Usage } from "@bunker/engines/gateway"
-import { createLlamaCpp } from "@bunker/engines/llamacpp"
+import { createLlamaCpp, llamaBinary } from "@bunker/engines/llamacpp"
+import { createLlamaHelpers } from "@bunker/engines/llamacpp-helpers"
 import { createOmlx, omlxBinary } from "@bunker/engines/omlx"
 import { createSupervisor } from "@bunker/engines/supervisor"
 import { OFF, ON, prepare as prepareRequest, type Mode, type PolicyNote } from "@bunker/smallmodel"
@@ -59,6 +60,8 @@ export type EnginesOptions = {
   readonly served?: (usage: Usage) => void
   /** Memory a model may use on this machine, from the governor. */
   readonly budgetBytes: number
+  /** That memory is a graphics card's own. */
+  readonly card?: boolean
   /** Add the scripted fake engine and its models. For tests and for trying the app without weights. */
   readonly fake?: boolean
 }
@@ -70,7 +73,7 @@ export function availableEngines(
 ): Partial<Record<LocalModel["format"], LocalModel["engine"]>> {
   return {
     ...(existsSync(omlxBinary(home.root)) ? { mlx: "omlx" as const } : {}),
-    ...(Bun.which("llama-server") ? { gguf: "llamacpp" as const } : {}),
+    ...(llamaBinary(home.root) ? { gguf: "llamacpp" as const } : {}),
     ...(fake ? { other: "fake" as const } : {}),
   }
 }
@@ -86,10 +89,14 @@ export function createEngines(options: EnginesOptions) {
     memoryCeilingBytes: options.budgetBytes,
     promptCacheSize: `${PROMPT_CACHE_GB}GB`,
   })
+  const llama = llamaBinary(options.home.root)
   const supervisor = createSupervisor({
     drivers: [
       omlx,
-      createLlamaCpp({ logPath: path.join(options.home.logs, "llamacpp.log") }),
+      createLlamaCpp({ binary: llama, card: options.card, logPath: path.join(options.home.logs, "llamacpp.log") }),
+      ...(llama
+        ? [createLlamaHelpers({ binary: llama, logPath: path.join(options.home.logs, "llamacpp-helpers.log") })]
+        : []),
       ...(fake ? [fake.driver] : []),
     ],
     resolve: (id) => options.models.ref(id),

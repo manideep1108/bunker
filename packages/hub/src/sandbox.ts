@@ -1,10 +1,11 @@
-// What an agent's commands may touch on this Mac.
+// What an agent's commands may touch on this machine.
 //
-// The harness confines every shell command with the macOS sandbox (packages/core/src/shell/sandbox.ts). This is the
+// The harness confines every shell command with the system's sandbox (packages/core/src/shell/sandbox.ts). This is the
 // hub's half: it keeps the policy file that module reads, from one switch in Settings and the web setting, and it
 // offers the same confinement to the hub's own runners (data analysis).
 
 import { ShellSandbox } from "@opencode/core/shell/sandbox"
+import { existsSync } from "node:fs"
 import { chmod, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -46,7 +47,8 @@ export function createSandbox(options: {
 }) {
   const stored = options.db.setting<{ confine: boolean }>("sandbox", { confine: true })
   const file = path.join(options.home.state, "sandbox.json")
-  const available = (options.platform ?? process.platform) === "darwin"
+  const platform = options.platform ?? process.platform
+  const available = platform === "darwin" || (platform === "linux" && existsSync(ShellSandbox.BWRAP))
 
   /** Bunker's own keys and databases: never readable by a command, whatever folder it works in. */
   const hidden = [options.home.state, options.home.db]
@@ -88,7 +90,10 @@ export function createSandbox(options: {
    * wrote is run without asking. Later rules win, which is why the order below matters.
    */
   function strict(command: readonly string[], rules: { read: readonly string[]; write: readonly string[] }) {
-    if (!available) return [...command]
+    // This code runs without asking, which only the sandbox makes acceptable: without one it does not run.
+    if (!available)
+      throw new HttpError(409, "The sandbox this needs is not installed on this machine (bubblewrap).", "no_sandbox")
+    if (platform === "linux") return [ShellSandbox.BWRAP, ...strictLinux(rules), "--", ...command]
     const paths = (folders: readonly string[]) =>
       folders.map((folder) => `(subpath ${JSON.stringify(ShellSandbox.real(folder))})`).join(" ")
     // Where people's files are, and the temporary folders other programs use.
@@ -106,6 +111,26 @@ export function createSandbox(options: {
       "(deny network*)",
     ].join("\n")
     return ["/usr/bin/sandbox-exec", "-p", profile, ...command]
+  }
+
+  /**
+   * On Linux the command starts from an empty disk: only the system's programs, `read` and `write` exist in it,
+   * and it has no network of any kind.
+   */
+  function strictLinux(rules: { read: readonly string[]; write: readonly string[] }) {
+    const bind = (kind: string, folders: readonly string[]) =>
+      folders.map(ShellSandbox.real).flatMap((folder) => [kind, folder, folder])
+    return [
+      ...ShellSandbox.BWRAP_BASE,
+      ...["--unshare-net", "--unshare-uts", "--unshare-cgroup-try"],
+      ...["--ro-bind", "/usr", "/usr"],
+      ...["bin", "sbin", "lib", "lib64"].flatMap((name) => ["--symlink", `usr/${name}`, `/${name}`]),
+      ...["ld.so.cache", "fonts", "localtime"].flatMap((name) => ["--ro-bind-try", `/etc/${name}`, `/etc/${name}`]),
+      ...["--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"],
+      ...bind("--ro-bind-try", rules.read),
+      ...bind("--bind-try", rules.write),
+      ...ShellSandbox.covered(hidden),
+    ]
   }
 
   return { write, info, policy, strict, file, available }

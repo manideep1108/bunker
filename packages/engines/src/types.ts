@@ -52,6 +52,8 @@ export type Driver = {
   readonly kind: string
   /** True when the engine can hold several models; the supervisor still keeps one heavy model loaded. */
   readonly formats: readonly ModelFormat[]
+  /** True for an engine that runs helper models and no chat model. */
+  readonly helpersOnly?: boolean
   load(model: ModelRef, shape: RunShape, report: (stage: string) => void): Promise<Endpoint>
   unload(model: ModelRef): Promise<void>
   /**

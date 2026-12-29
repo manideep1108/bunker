@@ -12,6 +12,8 @@ export type SystemFacts = {
   readonly performanceCores: number
   readonly efficiencyCores: number
   readonly os: string
+  /** A graphics card with memory of its own. Models live there, so `memoryBytes` is the card's. */
+  readonly gpu?: { readonly name: string; readonly systemMemoryBytes: number }
 }
 
 export type SystemSample = {
@@ -38,8 +40,37 @@ async function run(command: readonly string[]) {
 
 const number = (text: string) => Number(text.trim()) || 0
 
+const MiB = 1024 * 1024
+
+/** What `nvidia-smi` says of the first card: its name, and its memory in all and in use. Nothing without one. */
+export function parseCard(text: string) {
+  const [name, total, used, slowed] = (text.trim().split("\n")[0] ?? "").split(",").map((part) => part.trim())
+  const totalBytes = Number(total) * MiB
+  if (!name || !(totalBytes > 0)) return undefined
+  return { name, totalBytes, usedBytes: (Number(used) || 0) * MiB, hot: slowed === "Active" }
+}
+
+/** WSL keeps the card's tools in a folder that is not always on the path. */
+const nvidia = () => Bun.which("nvidia-smi") ?? Bun.which("/usr/lib/wsl/lib/nvidia-smi")
+
+async function card() {
+  const tool = process.platform === "linux" ? nvidia() : null
+  if (!tool) return undefined
+  const fields = "name,memory.total,memory.used,clocks_event_reasons.hw_thermal_slowdown"
+  return parseCard(await run([tool, `--query-gpu=${fields}`, "--format=csv,noheader,nounits"]))
+}
+
+/** Linux has no word for memory pressure, so it is read from how much memory programs could still get. */
+export function parsePressure(meminfo: string): Pressure {
+  const field = (name: string) => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(meminfo)?.[1] ?? Number.NaN)
+  const share = field("MemAvailable") / field("MemTotal")
+  if (!Number.isFinite(share)) return "unknown"
+  return share < 0.04 ? "critical" : share < 0.08 ? "warn" : "normal"
+}
+
 export async function facts(): Promise<SystemFacts> {
-  const [chip, memory, performance, efficiency, os] = await Promise.all([
+  const [gpu, chip, memory, performance, efficiency, os] = await Promise.all([
+    card(),
     run(["sysctl", "-n", "machdep.cpu.brand_string"]),
     run(["sysctl", "-n", "hw.memsize"]),
     run(["sysctl", "-n", "hw.perflevel0.physicalcpu"]),
@@ -49,16 +80,23 @@ export async function facts(): Promise<SystemFacts> {
   // Where macOS's own commands say nothing, the machine is described as far as any system can.
   const cores = cpus()
   return {
-    chip: chip.trim() || cores[0]?.model || "unknown",
-    memoryBytes: number(memory) || totalmem(),
+    chip: gpu?.name ?? (chip.trim() || cores[0]?.model || "unknown"),
+    memoryBytes: gpu?.totalBytes ?? (number(memory) || totalmem()),
     performanceCores: number(performance) || cores.length,
     efficiencyCores: number(efficiency),
     os: os.trim() ? `macOS ${os.trim()}` : `${type()} ${release()}`,
+    ...(gpu ? { gpu: { name: gpu.name, systemMemoryBytes: totalmem() } } : {}),
   }
 }
 
 export async function sample(): Promise<SystemSample> {
-  const [vm, swap, level, therm] = await Promise.all([
+  const [gpu, meminfo, vm, swap, level, therm] = await Promise.all([
+    card(),
+    process.platform === "linux"
+      ? Bun.file("/proc/meminfo")
+          .text()
+          .catch(() => "")
+      : "",
     run(["vm_stat"]),
     run(["sysctl", "-n", "vm.swapusage"]),
     run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"]),
@@ -77,10 +115,18 @@ export async function sample(): Promise<SystemSample> {
   const limit = /CPU_Speed_Limit\s*=\s*(\d+)/.exec(therm)?.[1]
   const speedLimit = limit === undefined ? 100 : Number(limit)
   return {
-    usedBytes: vm ? Math.max(0, used) : totalmem() - freemem(),
+    usedBytes: gpu?.usedBytes ?? (vm ? Math.max(0, used) : totalmem() - freemem()),
     swapUsedBytes: Math.round(swapUsedMB * 1024 * 1024),
-    pressure: pressures[level.trim()] ?? "unknown",
-    thermal: therm.trim() === "" ? "unknown" : speedLimit < 100 ? "throttled" : "nominal",
+    pressure: pressures[level.trim()] ?? parsePressure(meminfo),
+    thermal: gpu
+      ? gpu.hot
+        ? "throttled"
+        : "nominal"
+      : therm.trim() === ""
+        ? "unknown"
+        : speedLimit < 100
+          ? "throttled"
+          : "nominal",
     speedLimit,
     at: Date.now(),
   }

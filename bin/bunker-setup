@@ -18,6 +18,14 @@ HOME_DIR="${BUNKER_HOME:-$(dirname "$ROOT")/data}"
 TOOLS="$HOME_DIR/tools"
 OMLX_VERSION="0.8.9"
 MFLUX_VERSION="0.25.0"
+# llama.cpp for Linux with an NVIDIA card: the project's own build, and the parts of CUDA it needs.
+LLAMA_BUILD="b13805"
+LLAMA_CUDA="13.5"
+LLAMA_SUM="5e173005db1c1880d938f358ee34d69fbf6b96677d6ac4f8199f2018ad83b3f9"
+CUDART_SUM="9e8f3e39e58e0e5384ac88d05193feee60b74523a85bdd69bcd196923a5ef721"
+LINUX="$([ "$(uname -s)" = Linux ] && echo yes || echo no)"
+# Beside the environments that use it, so the sandbox can be given one folder (packages/hub/src/analysis.ts).
+[ "$LINUX" = no ] || export UV_PYTHON_INSTALL_DIR="$TOOLS/python" UV_PYTHON_PREFERENCE=only-managed
 SPACY_MODEL="https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 
 say() { printf '%s\n' "$*"; }
@@ -42,7 +50,28 @@ check() {
   mark "data analysis" "$(imports "$TOOLS/analysis/bin/python" "pandas, matplotlib, openpyxl")" "bin/bunker-setup analysis"
 }
 
+# One file of a release, checked against the sum it is known to have, unpacked into the folder.
+fetch() {
+  work="$(mktemp -d)"
+  say "Fetching ${1##*/}"
+  curl -fsSL --retry 3 -o "$work/file.tar.gz" "$1"
+  printf '%s  %s\n' "$2" "$work/file.tar.gz" | sha256sum -c - >/dev/null || { say "The download is not the file expected: $1"; rm -rf "$work"; exit 1; }
+  tar -xzf "$work/file.tar.gz" --strip-components=1 -C "$3"
+  rm -rf "$work"
+}
+
+engine_linux() {
+  dir="$TOOLS/llama.cpp"
+  [ "$(cat "$dir/.build" 2>/dev/null || true)" != "$LLAMA_BUILD" ] || return 0
+  mkdir -p "$dir"
+  base="https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_BUILD"
+  fetch "$base/cudart-llama-$LLAMA_BUILD-bin-ubuntu-cuda-$LLAMA_CUDA-x64.tar.gz" "$CUDART_SUM" "$dir"
+  fetch "$base/llama-$LLAMA_BUILD-bin-ubuntu-cuda-$LLAMA_CUDA-x64.tar.gz" "$LLAMA_SUM" "$dir"
+  echo "$LLAMA_BUILD" > "$dir/.build"
+}
+
 engine() {
+  if [ "$LINUX" = yes ]; then engine_linux; return 0; fi
   need_uv
   mkdir -p "$TOOLS/src"
   if [ ! -x "$TOOLS/omlx/bin/omlx" ]; then

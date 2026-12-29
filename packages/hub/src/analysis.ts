@@ -73,7 +73,11 @@ export function createAnalysis(options: AnalysisOptions) {
   /** Everything Python itself needs to read: its environment, the interpreter the environment points at, our scripts. */
   async function runtime() {
     const real = await realpath(python).catch(() => python)
-    return [environment, path.dirname(path.dirname(real)), scripts]
+    const interpreter = path.dirname(path.dirname(real))
+    // On Linux the sandbox starts from an empty disk, and uv's environments point at the interpreter through a
+    // link that sits beside it, so the folder holding both is needed.
+    const held = process.platform === "linux" && !interpreter.startsWith("/usr") ? path.dirname(interpreter) : interpreter
+    return [environment, held, scripts]
   }
 
   function need() {
