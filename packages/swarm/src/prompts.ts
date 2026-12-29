@@ -112,6 +112,11 @@ export const mapSystem = lines(
 export const mapUser = (instruction: string, source: string, text: string) =>
   `Instruction:\n${instruction}\n\nSource ${source}:\n${text}`
 
+/** Added to the instruction when a mapper found nothing: small models say so too quickly, one part in ten or so. */
+export const SECOND_LOOK =
+  "An earlier reader found nothing in this text and may have been too quick. Go through it line by line. If even one " +
+  "line fits the instruction, report it."
+
 /** What a mapper says when its text has nothing to offer. Such notes are left out of the reduce step. */
 export const NOTHING_RELEVANT = /^\W*nothing relevant\W*$/i
 

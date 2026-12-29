@@ -7,7 +7,7 @@
 import { estimateTokens, pack, promptBudget, replyTokens, splitText, truncateMiddle } from "../budget"
 import { defineTemplate } from "../define"
 import type { Context, SourceDocument } from "../define"
-import { mapSystem, mapUser, NOTHING_RELEVANT, reduceSystem, reduceUser } from "../prompts"
+import { mapSystem, mapUser, NOTHING_RELEVANT, reduceSystem, reduceUser, SECOND_LOOK } from "../prompts"
 import { SwarmError } from "../types"
 
 export type MapReduceInput = { items: SourceDocument[]; map: string; reduce: string }
@@ -72,21 +72,28 @@ export const mapReduce = defineTemplate<MapReduceInput>({
 
     const maxTokens = ctx.replyTokens(MAP_TOKENS)
     const instruction = instructionFor(ctx, ctx.input.map, maxTokens, mapSystem)
+    const again = `${instruction}\n\n${SECOND_LOOK}`
     const parts = items.flatMap((item) => {
       const source = (part: number, of: number) =>
         `[${item.id}]${item.title ? ` ${item.title.replace(/\s+/g, " ").slice(0, 80)}` : ""}${of > 1 ? ` (part ${part} of ${of})` : ""}`
       // Sized with the longest label a part can get, so every part fits with its real one.
-      const pieces = splitText(item.text, ctx.room(maxTokens, mapSystem + mapUser(instruction, source(999, 999), "")))
+      const pieces = splitText(item.text, ctx.room(maxTokens, mapSystem + mapUser(again, source(999, 999), "")))
       return pieces.map((text, index) => ({
         id: item.id,
-        role: `map: ${item.id}${pieces.length > 1 ? ` (${index + 1}/${pieces.length})` : ""}`,
+        name: `${item.id}${pieces.length > 1 ? ` (${index + 1}/${pieces.length})` : ""}`,
         user: mapUser(instruction, source(index + 1, pieces.length), text),
+        again: mapUser(again, source(index + 1, pieces.length), text),
       }))
     })
 
-    const mapped = await ctx.parallel(parts, (part) =>
-      ctx.agent("map", part.role, { system: mapSystem, user: part.user, maxTokens, temperature: 0.2, label: "map" }),
-    )
+    const read = (role: string, user: string) =>
+      ctx.agent("map", role, { system: mapSystem, user, maxTokens, temperature: 0.2, label: "map" })
+    const mapped = await ctx.parallel(parts, async (part) => {
+      const first = await read(`map: ${part.name}`, part.user)
+      if (!first.ok || !NOTHING_RELEVANT.test(first.text)) return first
+      const second = await read(`second look: ${part.name}`, part.again)
+      return second.ok ? second : first
+    })
     ctx.quorum("map", mapped, Math.ceil(parts.length * MAP_QUORUM))
     const notes = mapped.flatMap((result, index) =>
       result.ok ? [{ id: parts[index].id, text: result.text.trim() }] : [],

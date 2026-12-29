@@ -30,21 +30,37 @@ describe("mapReduce", () => {
     const done = await context.swarm.wait(context.swarm.start({ template: "mapReduce", input: INPUT, model: "m" }).id)
 
     expect(done.status).toBe("done")
-    expect(board(done)).toEqual(["map=done[map: a:done, map: b:done, map: c:done]", "reduce 1=done[reducer:done]"])
+    expect(board(done)).toEqual([
+      "map=done[map: a:done, map: b:done, map: c:done, second look: c:done]",
+      "reduce 1=done[reducer:done]",
+    ])
     expect(context.calls.slice(0, 3).map(user)).toEqual([
       "Instruction:\nList the decisions.\n\nSource [a] Alpha meeting:\nAlpha decided to ship on Monday.",
       "Instruction:\nList the decisions.\n\nSource [b]:\nBeta decided to hire two people.",
       "Instruction:\nList the decisions.\n\nSource [c] Gamma:\nGamma talked about the weather.",
     ])
     // Each note carries its source id; the note that found nothing is left out.
-    expect(user(context.calls[3])).toBe(
+    expect(user(context.calls[4])).toBe(
       "Instruction:\nWrite one list of all decisions.\n\nNotes:\n[a] Ship on Monday.\n\n[b] Hire two people.",
     )
-    expect(system(context.calls[3])).toContain("This is the final text.")
+    expect(system(context.calls[4])).toContain("This is the final text.")
     expect(done.result).toEqual({
       text: "Decisions: ship on Monday [a], hire two people [b].",
       data: { sources: ["a", "b", "c"], cited: ["a", "b"], parts: 3, mapped: 3, reduceLevels: 1 },
     })
+  })
+
+  test("a text that seemed to hold nothing is read a second time, and that note counts", async () => {
+    const context = setup({
+      reply: byLabel({
+        map: (request) => (user(request).includes("An earlier reader") ? "Hire two people." : "Nothing relevant."),
+        reduce: () => "Hire two people [a].",
+      }),
+    })
+    const input = { ...INPUT, items: [ITEMS[0]] }
+    const done = await context.swarm.wait(context.swarm.start({ template: "mapReduce", input, model: "m" }).id)
+    expect(board(done)[0]).toBe("map=done[map: a:done, second look: a:done]")
+    expect(user(context.calls[2])).toContain("Notes:\n[a] Hire two people.")
   })
 
   test("the board shows the map wave first and the reduce stage waiting behind it", async () => {
@@ -228,7 +244,7 @@ describe("mapReduce", () => {
       reply: byLabel({ map: () => "Nothing relevant.", reduce: () => "The sources record no decisions." }),
     })
     const done = await context.swarm.wait(context.swarm.start({ template: "mapReduce", input: INPUT, model: "m" }).id)
-    expect(user(context.calls[3])).toContain("[a] Nothing relevant.\n\n[b] Nothing relevant.\n\n[c] Nothing relevant.")
+    expect(user(context.calls[6])).toContain("[a] Nothing relevant.\n\n[b] Nothing relevant.\n\n[c] Nothing relevant.")
     expect(done.result?.text).toBe("The sources record no decisions.")
   })
 
