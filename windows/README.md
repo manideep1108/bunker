@@ -19,6 +19,8 @@ powershell -ExecutionPolicy Bypass -File D:\Bunker\bunker\windows\install.ps1 -L
 
 Double-click `Bunker.cmd`. It starts Bunker if needed and opens it in your browser, signed in.
 
+It also puts Bunker's icon in the system tray, by the clock. The dot is green when Bunker is on, grey when it is off and amber in between. Right-click it to open Bunker, turn it on or turn it off. Windows may keep the icon behind the `^` arrow: drag it out to always see it.
+
 ```powershell
 .\windows\bunker.ps1 open              # the same as Bunker.cmd
 .\windows\bunker.ps1 stop              # stop it, and every model it has loaded
@@ -27,7 +29,7 @@ Double-click `Bunker.cmd`. It starts Bunker if needed and opens it in your brows
 .\windows\bunker.ps1 logs
 ```
 
-Bunker holds memory on the card while a model is loaded. Stop it before a game.
+Bunker holds memory on the card while a model is loaded. Turn it off before a game.
 
 ## Your files
 

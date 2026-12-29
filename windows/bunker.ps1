@@ -1,6 +1,7 @@
 # Bunker on Windows: start, stop and open the app, which runs in a WSL system of its own (see README.md here).
 #
 #   bunker.ps1 open              start it if needed, then open the app in your browser, already signed in
+#   bunker.ps1 tray              show its icon in the system tray, which turns it on and off (open does this too)
 #   bunker.ps1 stop              stop it, and every model it has loaded
 #   bunker.ps1 share <folder>    let Bunker use one Windows folder
 #   bunker.ps1 status | restart | logs | build | link | setup [part] | backup | restore <file>
@@ -32,14 +33,22 @@ function Start-Bunker {
   throw "Bunker did not start. Its log: bunker.ps1 logs"
 }
 
+# A second one closes itself at once, so this is safe to call when the icon is already there.
+function Show-Tray {
+  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList `
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSScriptRoot\tray.ps1`""
+}
+
 switch ($Command) {
   "open" {
+    Show-Tray
     Start-Bunker
     $link = "$(Invoke-Bunker link)".Trim()
     if ($link -notmatch '^http://127\.0\.0\.1:\d+/#pair=[\w-]+$') { throw "No sign-in link came back. Try: bunker.ps1 status" }
     Start-Process $link
   }
   "start" { Start-Bunker; Invoke-Bunker status }
+  "tray" { Show-Tray }
   "restart" { Invoke-Bunker stop; Start-Bunker; Invoke-Bunker status }
   "share" {
     if ($Rest.Count -ne 1) { throw "Give one folder: bunker.ps1 share D:\Papers" }
