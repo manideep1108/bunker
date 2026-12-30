@@ -17,6 +17,11 @@ const PATIENCE = 50_000
 /** Characters in one part. A small model takes better notes on a few pages than on a whole book. */
 const PART = 6_000
 const PARTS = 300
+/** The longest text, in characters, that is read in one go to answer a question. Longer text is read in parts. */
+const WHOLE = 240_000
+/** Characters in a token of dense text. Prose has more, so what is allowed by this fits the model. */
+const DENSE = 2.5
+const WHOLE_REPLY = 2000
 const FILE_BYTES = 4 * 1024 * 1024
 const DEPTH = 6
 const FOLDERS_SKIPPED = new Set(["node_modules", "dist", "build", "target", "__pycache__"])
@@ -38,7 +43,7 @@ type Run = {
   createdAt: number
   finishedAt?: number
 }
-type Model = { id: string; name: string; role: string; engine: string; small: boolean }
+type Model = { id: string; name: string; role: string; engine: string; small: boolean; shape: { contextTokens: number } }
 type Part = { id: string; text: string }
 type Input = Record<string, unknown>
 
@@ -262,6 +267,94 @@ async function start(template: string, input: Input, title: string, extra: { not
 
 // ---- Tools ----
 
+/** Readings of a whole text by id, so that one that takes long can be collected later. */
+const readings = new Map<string, Promise<string>>()
+
+const fileOf = (part: Part) => part.id.replace(/:\d+-\d+$/, "")
+
+const wholePrompt = (parts: Part[], instruction: string) =>
+  [
+    ...parts.map((part, index) =>
+      index > 0 && fileOf(parts[index - 1]) === fileOf(part) ? part.text : `=== File: ${fileOf(part)}\n${part.text}`,
+    ),
+    "===",
+    `Follow this instruction using only the files above. Write at most 350 words.\n\n${instruction}`,
+    "However short the answers are, end each one with the few words of the files that state it, in double quotes: at " +
+      "most 12 words in a row, copied exactly, none skipped. If the files do not say something that is asked, say so " +
+      "and quote nothing.",
+  ].join("\n\n")
+
+/** Text without the marks and line breaks that a model leaves out when it copies. */
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[*_`"“”'’|]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+
+/** Writes after each quote where it stands. Looked up here, because a small model makes line numbers up. */
+function placeQuotes(reply: string, parts: Part[]) {
+  const texts = parts.map((part) => plain(part.text))
+  return reply.replace(/["“]([^"“”\n]{8,300})["”]/g, (quoted, words: string) => {
+    const wanted = plain(words).replace(/[.,;:]$/, "")
+    const part = parts[texts.findIndex((text) => text.includes(wanted))]
+    if (!part) return `${quoted} [not in the text word for word]`
+    const lines = part.text.split("\n")
+    const last = lines.findIndex((_, index) => plain(lines.slice(0, index + 1).join(" ")).includes(wanted))
+    const place = `${fileOf(part)}:${Number(/:(\d+)-\d+$/.exec(part.id)?.[1]) + last}`
+    const times = texts.reduce((sum, text) => sum + text.split(wanted).length - 1, 0)
+    return times > 1 ? `${quoted} [in ${times} places, first ${place}]` : `${quoted} [${place}]`
+  })
+}
+
+/**
+ * Answers from the whole text in one request, which finds more than merged notes do. The text comes first in the
+ * prompt, so that the engine still has it in memory for a second question. `split` takes over when the model fails.
+ */
+async function readWhole(
+  model: Model,
+  parts: Part[],
+  prompt: string,
+  about: string,
+  split: () => Promise<string>,
+) {
+  const started = Date.now()
+  const id = `whole-${crypto.randomUUID()}`
+  const reading = bunker<{ text: string; cut: boolean }>("POST", "/ask", {
+    prompt,
+    maxTokens: WHOLE_REPLY,
+    model: model.id,
+  }).then(
+    (reply) =>
+      [
+        placeQuotes(reply.text.trim(), parts),
+        "---",
+        `Written by a small local model (${path.posix.basename(model.id)}) in ` +
+          `${Math.round((Date.now() - started) / 1000)} seconds. ` +
+          "It can miss or misread things: check what matters against the source.",
+        ...(reply.cut ? ["CUT OFF at its length limit, so the end is missing. Ask for less at once."] : []),
+        "Read the whole text in one go. Lines in square brackets were looked up from the quotes.",
+        about,
+      ].join("\n"),
+    split,
+  )
+  // Nobody may be waiting when it fails; collecting it still reports the failure.
+  reading.catch(() => undefined)
+  readings.set(id, reading)
+  return collectWhole(id, reading)
+}
+
+const collectWhole = (id: string, reading: Promise<string>) =>
+  Promise.race([
+    reading,
+    new Promise<string>((resolve) =>
+      setTimeout(
+        () => resolve(`Still reading. Carry on with other work and collect it with bunker_result, id "${id}".`),
+        PATIENCE,
+      ),
+    ),
+  ])
+
 const words = (input: Input, name: string) => {
   const value = input[name]
   return typeof value === "string" && value.trim() !== "" ? value : refuse(`"${name}" is missing.`)
@@ -295,7 +388,9 @@ const tools = [
           type: "string",
           enum: ["summary", "notes"],
           description:
-            "summary (default): one short text. notes: what was found in every part, for when nothing may be left out.",
+            "summary (default): one short text, for questions. Text that fits the model is read in one go, which is " +
+            "up to about 150,000 to 240,000 characters; longer text is read in parts, which finds less. notes: every " +
+            "part is read on its own and all that was found comes back, for when nothing may be left out.",
         },
       },
       required: ["paths", "instruction"],
@@ -310,15 +405,20 @@ const tools = [
       if (parts.length === 0) refuse(`There is no text to read there. ${left}${more}`)
       if (parts.length > PARTS)
         refuse(`That is ${parts.length} parts of text and one digest takes ${PARTS}. Choose fewer files or folders.`)
-      return start(
-        "mapReduce",
-        { items: parts, map: instruction, reduce: `${instruction}\n\nWrite at most 350 words.` },
-        instruction,
-        {
-          notes: input.result === "notes",
-          about: `File names are relative to ${root}${left ? `\n${left}${more}` : ""}`,
-        },
-      )
+      const about = `File names are relative to ${root}${left ? `\n${left}${more}` : ""}`
+      const notes = input.result === "notes"
+      const split = () =>
+        start(
+          "mapReduce",
+          { items: parts, map: instruction, reduce: `${instruction}\n\nWrite at most 350 words.` },
+          instruction,
+          { notes, about },
+        )
+      if (notes) return split()
+      const model = await chooseModel()
+      const prompt = wholePrompt(parts, instruction)
+      const room = Math.min(WHOLE, (model.shape.contextTokens - WHOLE_REPLY) * DENSE)
+      return prompt.length > room ? split() : readWhole(model, parts, prompt, about, split)
     },
   },
   {
@@ -385,6 +485,9 @@ const tools = [
     },
     async run(input: Input) {
       const id = words(input, "id")
+      const reading = readings.get(id)
+      if (reading && input.cancel === true) refuse("This reading cannot be stopped. It ends by itself.")
+      if (reading) return collectWhole(id, reading)
       if (input.cancel === true) await bunker("POST", "/swarms/cancel", { id })
       return collect(id)
     },

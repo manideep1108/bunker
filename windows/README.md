@@ -39,7 +39,9 @@ Bunker holds memory on the card while a model is loaded. Turn it off before a ga
 claude mcp add --scope user bunker -- node D:\Bunker\bunker\windows\mcp.ts
 ```
 
-Claude decides when to use them, or you can ask: "use Bunker for this". When Bunker is off, the tools say so and Claude does the work itself. They read files and change none, and leave out files that usually hold keys. File contents stay on this computer; the finished text goes to Claude. Every digest and research run is kept under Swarms as "From Claude", with the text it read, until you delete it.
+Claude decides when to use them, or you can ask: "use Bunker for this". When Bunker is off, the tools say so and Claude does the work itself. They read files and change none, and leave out files that usually hold keys. File contents stay on this computer; the finished text goes to Claude. Every research run and every digest read in parts is kept under Swarms as "From Claude", with the text it read, until you delete it.
+
+A digest that answers a question reads the whole text in one go when it fits the model, which is up to about 150,000 to 240,000 characters. Longer text, and a digest that must list every item, is read in small parts. On two of Bunker's own documents, Qwen3.5 9B answered 14 of 14 questions from the whole text, against 10 or 11 from parts. A whole reading does not appear under Swarms, and it cannot be stopped once it has started.
 
 A small model misses things. On a 100,000-character document it found 52 to 54 of 54 entries, and it can get the meaning of a sentence wrong. Do not hand it anything that needs judgement.
 
